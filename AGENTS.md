@@ -2569,3 +2569,27 @@ project — everything before was build-checks + direct API calls).
 - **In progress:** — (awaiting next command)
 - **Next:** user to test both signup paths for real (email/password and Google) and confirm
   `terms_accepted_at` gets set on the `profiles` row in each case; commit if asked.
+
+### 2026-09-30 — Step: Fix production "CORS" error on /health (proxy was down, not a CORS bug)
+- **Reported:** `paths.cutm.ac.in` → `instantmesh.zpsyche.com/health` blocked by CORS preflight.
+- **Root cause (verified):** the tunnel returned Cloudflare `502` — nothing was listening on
+  8787/8790/8888. The browser reports any failed preflight as "no Access-Control-Allow-Origin".
+  The boot tasks `instantmesh-proxy Startup` / `moderation-service Startup` / `Fooocus-API
+  Startup` / `PATHS Portproxy Sync` all failed (`0x80070002` / `0x8007010B`) because
+  `scripts/register-startup-tasks.ps1` hardcoded `$repoRoot = ...\Projects\PATHS` (the rebrand
+  rename touched the path string), but the repo lives at `...\Projects\akaar`. The old
+  `AKAAR Portproxy Sync` task still pointed at the real path, which is why WSL portproxy kept working.
+- **Done:** `$repoRoot` now derived from `$PSScriptRoot` (no hardcoded folder name). Started the
+  proxy, moderation-service, and Fooocus-API by hand from the correct folder.
+- **Verified:** production preflight `OPTIONS /health` → 204 with correct ACAO; `GET /health`
+  (no token) → 401 from Express with ACAO. Registered tasks themselves NOT yet fixed — needs an
+  elevated re-run of `scripts/register-startup-tasks.ps1`, or services won't come back after reboot.
+
+### 2026-12-05 — Step: Desktop shortcut to start the AI services by hand
+- **Command:** boot tasks still not starting the services; user asked for a desktop shortcut.
+- **Done:** new `scripts/start-ai-services.ps1` — self-elevates (portproxy sync needs admin),
+  then starts InstantMesh (WSL), runs `sync-wsl-portproxy.ps1`, and starts moderation-service
+  (:8790), Fooocus-API (:8888), instantmesh-proxy (:8787), each in its own titled console window.
+  Skips anything already listening, so re-running is safe. Waits up to 3 min and prints UP/DOWN
+  per port. Desktop shortcut `Start PATHS AI Services.lnk` points at it.
+- **Verified:** script parses clean; shortcut created. Not run from here (needs a UAC prompt).

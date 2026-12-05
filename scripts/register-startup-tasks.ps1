@@ -23,7 +23,21 @@
 # S4U-logon / restart-on-failure pattern as the existing InstantMesh task, so no password
 # ever needs to be stored.
 
-$repoRoot = "C:\Users\abhim\Documents\Projects\PATHS"
+# Derived from this script's own location (scripts/ -> repo root) rather than hardcoded, so
+# renaming the folder can't silently point every task at a path that doesn't exist.
+# $PSScriptRoot is only set when run as a file (-File / .\script.ps1), NOT when the contents
+# are pasted into a console - so bail out rather than register tasks against a bad/stale path.
+if (-not $PSScriptRoot) {
+    Write-Host "Run this as a file, not by pasting it:" -ForegroundColor Red
+    Write-Host '  powershell -ExecutionPolicy Bypass -File "<repo>\scripts\register-startup-tasks.ps1"' -ForegroundColor Red
+    return
+}
+$repoRoot = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path "$repoRoot\instantmesh-proxy\server.js")) {
+    Write-Host "Repo root '$repoRoot' doesn't contain instantmesh-proxy\server.js - aborting." -ForegroundColor Red
+    return
+}
+Write-Host "Repo root: $repoRoot" -ForegroundColor Cyan
 $winUser = "Abhi"
 
 $node = "C:\Program Files\nodejs\node.exe"
