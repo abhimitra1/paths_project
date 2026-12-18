@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient.js'
 import { runReconstruction } from '../reconstruction.js'
@@ -30,6 +30,20 @@ export default function CreatePage() {
   const { user } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
+  const background = location.state?.backgroundLocation
+  const isModal = Boolean(background)
+  const modalRef = useRef(null)
+  useLayoutEffect(() => {
+    if (!isModal) return
+    const dialog = modalRef.current
+    dialog.showModal()
+    const previousOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      dialog.close()
+      document.body.style.overflow = previousOverflow
+    }
+  }, [isModal])
   const fileInputRef = useRef(null)
   // Separate hidden input, `capture="environment"` — on its own, accept="image/*" is
   // supposed to let mobile browsers offer a camera option in their native chooser, but
@@ -109,7 +123,7 @@ export default function CreatePage() {
       setMode('upload')
     }
     clearRecoveryPhoto(recoverCraftId)
-    navigate(location.pathname, { replace: true, state: null })
+    navigate(location.pathname, { replace: true, state: background ? { backgroundLocation: background } : null })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -125,7 +139,7 @@ export default function CreatePage() {
       setReworkOrderId(location.state.reworkOrderId)
       setReworkReturnTo(location.state.reworkReturnTo || null)
     }
-    navigate(location.pathname, { replace: true, state: null })
+    navigate(location.pathname, { replace: true, state: background ? { backgroundLocation: background } : null })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -249,7 +263,7 @@ export default function CreatePage() {
       // c. Go to the processing screen — carries the rework tag forward (see
       // reworkOrderId's declaration above) so ProcessingPage can pass it on to
       // MetadataPage in turn once generation finishes.
-      navigate(`/processing/${job.id}`, reworkOrderId ? { state: { reworkOrderId, reworkReturnTo } } : undefined)
+      navigate(`/processing/${job.id}`, { replace: isModal, state: reworkOrderId ? { reworkOrderId, reworkReturnTo } : undefined })
     } catch (err) {
       // e. On failure: show error and stay on this page
       setError(err.message || 'Something went wrong')
@@ -258,16 +272,33 @@ export default function CreatePage() {
     }
   }
 
+  const closeCreate = () => {
+    if (submitting) return
+    guardLeaveCoCreate(() => navigate(-1))
+  }
+  const PageShell = isModal ? 'dialog' : 'div'
+
   return (
-    <div className="create">
+    <PageShell
+      className={`create${isModal ? ' create--modal' : ''}`}
+      ref={isModal ? modalRef : undefined}
+      aria-labelledby={isModal ? 'create-title' : undefined}
+      onCancel={isModal ? (event) => {
+        event.preventDefault()
+        if (!pendingCropFile && !pendingLeaveAction) closeCreate()
+      } : undefined}
+      onClick={isModal ? (event) => {
+        if (event.target === event.currentTarget && !pendingCropFile && !pendingLeaveAction) closeCreate()
+      } : undefined}
+    >
       <div className="create__card">
         <header className="create__header">
           <button
             type="button"
             className="create__back"
-            aria-label="Back"
+            aria-label={isModal ? "Close" : "Back"}
             disabled={submitting}
-            onClick={() => guardLeaveCoCreate(() => navigate(-1))}
+            onClick={closeCreate}
           >
             <svg
               viewBox="0 0 24 24"
@@ -279,11 +310,11 @@ export default function CreatePage() {
               strokeLinecap="round"
               strokeLinejoin="round"
             >
-              <path d="M15 18l-6-6 6-6" />
+              <path d={isModal ? "M6 6l12 12M18 6L6 18" : "M15 18l-6-6 6-6"} />
             </svg>
           </button>
           <PathsMark variant="onDark" size={22} className="create__header-mark" />
-          <h1 className="create__title">Create Digital Twin</h1>
+          <h1 id="create-title" className="create__title">Create Digital Twin</h1>
           {!unlimited && remaining !== null && (
             <span className="create__credits">
               {remaining} of {DAILY_LIMIT} creations left today
@@ -518,6 +549,6 @@ export default function CreatePage() {
         }}
         onCancel={() => setPendingLeaveAction(null)}
       />
-    </div>
+    </PageShell>
   )
 }

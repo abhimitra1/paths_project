@@ -17,7 +17,10 @@ export default function ConfirmDialog({
   useEffect(() => {
     if (!open) return
     const handleKey = (e) => {
-      if (e.key === 'Escape') onCancel()
+      if (e.key === 'Escape') {
+        e.preventDefault()
+        onCancel()
+      }
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)

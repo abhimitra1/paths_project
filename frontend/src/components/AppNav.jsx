@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import PathsMark from './PathsMark.jsx'
 import { hasStudioAccess } from '../roles.js'
@@ -50,6 +50,7 @@ const HOME_PATH_EXTRA = <polyline points="9 22 9 12 15 12 15 22" />
 export default function AppNav({ active }) {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
 
   return (
     <>
@@ -63,7 +64,7 @@ export default function AppNav({ active }) {
         {/* Studio-style "New" CTA, above Home — separate from the plain nav row below
             (which skips 'create' to avoid listing it twice; the mobile tab bar still gets
             the full NAV_ITEMS unchanged, it has its own FAB pattern already). */}
-        <Link to="/create" className="home__sidebar-cta">
+        <Link to="/create" state={{ backgroundLocation: location }} className="home__sidebar-cta">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
             <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
           </svg>
@@ -145,7 +146,7 @@ export default function AppNav({ active }) {
         </button>
       </header>
 
-      <Link to="/create" className="home__fab" aria-label="Create new craft">
+      <Link to="/create" state={{ backgroundLocation: location }} className="home__fab" aria-label="Create new craft">
         <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
           <line x1="12" y1="5" x2="12" y2="19" /><line x1="5" y1="12" x2="19" y2="12" />
         </svg>
@@ -156,6 +157,7 @@ export default function AppNav({ active }) {
           <Link
             key={item.key}
             to={item.to}
+            state={item.key === 'create' ? { backgroundLocation: location } : undefined}
             className={`home__tab-item ${active === item.key ? 'home__tab-item--active' : ''}`}
           >
             <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

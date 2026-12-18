@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import '@google/model-viewer'
 import { supabase, STORAGE_BUCKET } from '../supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -20,6 +20,7 @@ import './Order.css'
 export default function ManagerReviewPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
 
   const [order, setOrder] = useState(null)
@@ -138,7 +139,7 @@ export default function ManagerReviewPage() {
   // ProcessingPage.jsx and MetadataPage.jsx for how that tag is carried through.
   const handleReworkHere = () => {
     navigate('/create', {
-      state: { cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'manager' },
+      state: { backgroundLocation: location, cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'manager' },
     })
   }
 

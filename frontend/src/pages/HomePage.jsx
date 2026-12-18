@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import AppNav from '../components/AppNav.jsx'
@@ -45,6 +45,7 @@ const HERO_AUTOPLAY_MS = 8000
 
 export default function HomePage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { isAuthenticated } = useAuth()
   const [crafts, setCrafts] = useState([])
   const [ownerNames, setOwnerNames] = useState({}) // owner_id -> full_name
@@ -135,7 +136,7 @@ export default function HomePage() {
         <div className="home__hero" onMouseEnter={() => setHeroPaused(true)} onMouseLeave={() => setHeroPaused(false)}>
           <div className="home__hero-track" ref={heroTrackRef} onScroll={handleHeroScroll}>
             {HERO_BANNERS.map((banner, i) => (
-              <Link key={banner.href} to={banner.href} className="home__hero-slide">
+              <Link key={banner.href} to={banner.href} state={banner.href === '/create' ? { backgroundLocation: location } : undefined} className="home__hero-slide">
                 <img src={banner.src} alt={banner.alt} loading={i === 0 ? 'eager' : 'lazy'} />
               </Link>
             ))}

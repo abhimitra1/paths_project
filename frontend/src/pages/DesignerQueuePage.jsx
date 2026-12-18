@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { supabase } from '../supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
 import LoadingScreen from '../components/LoadingScreen.jsx'
@@ -15,6 +15,7 @@ import './Studio.css'
 // already built for the customer's own rework path), not a bespoke editor here.
 export default function DesignerQueuePage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
   const [rows, setRows] = useState([])
   const [craftsById, setCraftsById] = useState({})
@@ -56,7 +57,7 @@ export default function DesignerQueuePage() {
     const craft = craftsById[order.craft_id]
     if (!craft) return
     navigate('/create', {
-      state: { cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'designer-queue' },
+      state: { backgroundLocation: location, cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'designer-queue' },
     })
   }
 

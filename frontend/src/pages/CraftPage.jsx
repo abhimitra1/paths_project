@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import '@google/model-viewer'
 import { supabase, STORAGE_BUCKET } from '../supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -16,6 +16,7 @@ const EXPLORE_MORE_LIMIT = 12
 export default function CraftPage() {
   const { craftId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
 
   const [craft, setCraft] = useState(null)
@@ -120,7 +121,7 @@ export default function CraftPage() {
       navigate('/welcome')
       return
     }
-    navigate('/create', { state: { cocreateSource: craft } })
+    navigate('/create', { state: { backgroundLocation: location, cocreateSource: craft } })
   }
 
   const handlePublish = async () => {

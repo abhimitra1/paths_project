@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import AdminRoute from './components/AdminRoute.jsx'
 import DesignerRoute from './components/DesignerRoute.jsx'
 import ManagerRoute from './components/ManagerRoute.jsx'
@@ -33,6 +33,8 @@ import TermsPage from './pages/TermsPage.jsx'
 import WelcomePage from './pages/WelcomePage.jsx'
 
 function App() {
+  const location = useLocation()
+  const background = location.pathname === '/create' ? location.state?.backgroundLocation : null
   // Catches the exact failure shape from commit 08d7121 (VITE_GPU_PROXY_URL then, Supabase
   // vars now): env vars set in the local .env but never synced to Vercel's own project
   // settings. Without this check the app would otherwise crash blank at import time — see
@@ -52,7 +54,7 @@ function App() {
 
   return (
     <AuthProvider>
-      <Routes>
+      <Routes location={background || location}>
         <Route path="/welcome" element={<WelcomePage />} />
         <Route path="/signup" element={<SignUpPage />} />
         <Route path="/signin" element={<SignInPage />} />
@@ -187,6 +189,11 @@ function App() {
             ProtectedRoute, which bounced guests to /welcome before they could view anything. */}
         <Route path="/craft/:craftId" element={<CraftPage />} />
       </Routes>
+      {background && (
+        <Routes>
+          <Route path="/create" element={<ProtectedRoute><CreatePage /></ProtectedRoute>} />
+        </Routes>
+      )}
     </AuthProvider>
   )
 }

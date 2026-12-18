@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import '@google/model-viewer'
 import { supabase, STORAGE_BUCKET } from '../supabaseClient.js'
 import { useAuth } from '../context/AuthContext.jsx'
@@ -19,6 +19,7 @@ import './Order.css'
 export default function OrderDetailPage() {
   const { orderId } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const { user } = useAuth()
 
   const [order, setOrder] = useState(null)
@@ -77,7 +78,7 @@ export default function OrderDetailPage() {
 
   const handleReworkInCoCreate = () => {
     navigate('/create', {
-      state: { cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'orders' },
+      state: { backgroundLocation: location, cocreateSource: craft, reworkOrderId: order.id, reworkReturnTo: 'orders' },
     })
   }
 
