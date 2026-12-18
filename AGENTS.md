@@ -67,7 +67,7 @@ Windows RTX 5080 box), or other teammates' work unless asked.
 > superseding the flow-PDF order below per rule 12. Flagged per rule 9 (PDF vs. build conflict).
 > **Current build order:** (1) upload a single photo → (2) generate the 3D model (immediately,
 > before any metadata exists) → (3) add metadata (title, craft type, material, technique, story,
-> dimensions, weight, location, year) → (4) Store/Save persists it. Multi-photo capture (max 12,
+> dimensions, weight, location, year) → (4) Save persists it. Multi-photo capture (max 12,
 > QR-guided angles, review/reorder/crop) and metadata-before-generate are NOT built — the
 > single-photo/generate-first order below is current, not aspirational.
 
@@ -409,7 +409,7 @@ PATHS/
       pages/
         CreatePage.jsx      # step 1+2: Upload Photo / Co-Create with AI tabs -> generate
         ProcessingPage.jsx  # poll job -> /craft/:id/metadata on completion
-        MetadataPage.jsx    # step 3+4: add metadata -> Store/Save -> /craft/:id
+        MetadataPage.jsx    # step 3+4: add metadata -> Save -> /craft/:id
         CraftPage.jsx       # view/download/publish
         ...                 # other screens (App + Website), talk to Supabase directly
 ```
@@ -972,7 +972,7 @@ Mandatory for any agent in this repo. Violating them wastes the user's time.
   Supabase dashboard. Verified live: fresh signup now returns an `access_token` immediately (no
   admin-confirm step needed, as tested previously).
 - **Command:** user explicitly reordered the Create flow to: (1) upload a single photo → (2)
-  generate the 3D model → (3) add metadata → (4) Store/Save — metadata now comes AFTER generation,
+  generate the 3D model → (3) add metadata → (4) Save — metadata now comes AFTER generation,
   not before. This diverges from the flow-PDF's original Phase 2 step order (Choose Source → QR
   Capture → Review & Edit → Metadata → Generate); flagged per rule 9, followed per rule 12 (§3
   updated with an explicit override note, old step text struck through not deleted).

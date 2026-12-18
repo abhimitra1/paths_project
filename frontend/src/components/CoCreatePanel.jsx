@@ -3,6 +3,7 @@ import { supabase } from '../supabaseClient.js'
 import { submitImagePrompt, getJobStatus, base64ToFile } from '../fooocus.js'
 import { compressImage } from '../imageCompression.js'
 import PolicyLink from './PolicyLink.jsx'
+import AiGenerationLoading from './AiGenerationLoading.jsx'
 
 const POLL_INTERVAL_MS = 2000
 
@@ -17,17 +18,12 @@ async function craftPhotoToFile(craft) {
   return new File([blob], `design-${craft.id}.jpg`, { type: blob.type || 'image/jpeg' })
 }
 
-// Co-creation: redesign an existing item photo with Fooocus before committing to full 3D
-// reconstruction (which costs a daily credit and real GPU time). Self-contained step
-// machine — input (pick photo + prompt) -> generating (poll) -> review (accept/retry) ->
-// confirm (view in 3D?). On acceptance it hands the result back to CreatePage as a plain
-// File, the same shape a normal photo pick produces, so the rest of the create flow
-// (upload, job creation, reconstruction) needs no co-creation-specific handling at all.
-//
+// Co-creation: input -> generating -> review. A selected variation can start
+// reconstruction directly, be downloaded, or become the source of another redesign.
 // Source photo can come from two places: a fresh upload, or an existing design picked from
 // the library (search below). Picking a library design does NOT modify that design's craft
 // row at all — it's read-only here — the redesign becomes a brand-new craft once accepted;
-// `onAccepted`'s 3rd argument carries {id, title} of the source design so CreatePage can
+// `onGenerate3D`'s second argument carries {id, title} of the source design so CreatePage can
 // record the lineage (crafts.parent_design_id) on the new craft, so "based on X" persists
 // without ever touching X itself.
 //
@@ -38,19 +34,20 @@ async function craftPhotoToFile(craft) {
 // `initialDesign` (optional): a full craft record ({ id, title, photos, ... }) to seed the
 // source photo with immediately, bypassing the upload/library picker — used when arriving
 // here from a craft detail page's "Co-Create with AI" button (see CreatePage.jsx).
-export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialDesign }) {
+export default function CoCreatePanel({ onGenerate3D, canGenerate3D, reconstructing, onGeneratingChange, initialDesign }) {
   const fileInputRef = useRef(null)
   // See CreatePage.jsx's identical cameraInputRef comment — accept="image/*" alone doesn't
   // reliably surface a camera option in every Android browser/OEM chooser; a dedicated
   // capture-attribute input guarantees one.
   const cameraInputRef = useRef(null)
 
-  const [step, setStep] = useState('input') // input | generating | review | confirm
+  const [step, setStep] = useState('input') // input | generating | review
   const [sourceTab, setSourceTab] = useState('upload') // 'upload' | 'library' — only matters pre-pick
   const [source, setSource] = useState(null) // { file, previewUrl }
   const [selectedDesign, setSelectedDesign] = useState(null) // { id, title } | null — set only via library pick
   const [prompt, setPrompt] = useState('')
   const [progress, setProgress] = useState(0)
+  const [generationStage, setGenerationStage] = useState('submitting')
   const [resultOptions, setResultOptions] = useState([]) // base64 strings — 2 variations per generation
   const [selectedIndex, setSelectedIndex] = useState(null) // which variation the user picked, if any
   const [error, setError] = useState('')
@@ -122,6 +119,8 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
     const run = async () => {
       try {
         const jobId = await submitImagePrompt(source.file, prompt.trim(), { imageNumber: 2 })
+        if (cancelled) return
+        setGenerationStage('WAITING')
 
         // eslint-disable-next-line no-constant-condition
         while (true) {
@@ -140,6 +139,7 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
           if (status.job_stage === 'ERROR') {
             throw new Error(status.job_status || 'Co-creation failed')
           }
+          setGenerationStage(status.job_stage)
           setProgress(status.job_progress || 0)
           await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS))
         }
@@ -190,6 +190,7 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
     setError('')
     setErrorIsPolicyViolation(false)
     setProgress(0)
+    setGenerationStage('submitting')
     setStep('generating')
   }
 
@@ -197,11 +198,6 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
     setResultOptions([])
     setSelectedIndex(null)
     setStep('input')
-  }
-
-  const handleUseThisDesign = () => {
-    if (selectedIndex === null) return
-    setStep('confirm')
   }
 
   // Takes the selected variation as the new starting photo and goes back to 'input' for a
@@ -219,13 +215,12 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
     setStep('input')
   }
 
-  const handleConfirmYes = () => {
+  const handleGenerate3D = () => {
+    if (selectedIndex === null || !canGenerate3D) return
     const chosen = resultOptions[selectedIndex]
     const file = base64ToFile(chosen, 'co-created.png')
-    onAccepted(file, `data:image/png;base64,${chosen}`, selectedDesign)
+    onGenerate3D(file, selectedDesign)
   }
-
-  const handleConfirmNo = () => setStep('review')
 
   const selectedDataUrl = selectedIndex !== null ? `data:image/png;base64,${resultOptions[selectedIndex]}` : null
 
@@ -402,13 +397,23 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
       )}
 
       {step === 'generating' && (
-        <div className="create__cocreate-generating">
-          <div className="create__cocreate-spinner" aria-hidden="true" />
-          <p>Generating your design… {progress}%</p>
-        </div>
+        <AiGenerationLoading
+          title="Creating your design"
+          status={generationStage === 'submitting' ? 'Submitting your design request…' : generationStage === 'WAITING' ? 'Waiting for the AI studio…' : 'Generating your design variations…'}
+          progress={generationStage === 'RUNNING' ? progress : undefined}
+          sourceUrl={source?.previewUrl}
+        />
       )}
 
-      {step === 'review' && resultOptions.length > 0 && (
+      {reconstructing && (
+        <AiGenerationLoading
+          title="Preparing your digital twin"
+          status="Creating your reconstruction request…"
+          sourceUrl={selectedDataUrl}
+        />
+      )}
+
+      {!reconstructing && step === 'review' && resultOptions.length > 0 && (
         <>
           <p className="create__cocreate-hint">Pick the design you'd like to use:</p>
           <div className="create__cocreate-variations">
@@ -434,11 +439,20 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
             <button
               type="button"
               className="create__submit"
-              disabled={selectedIndex === null}
-              onClick={handleUseThisDesign}
+              disabled={selectedIndex === null || !canGenerate3D}
+              onClick={handleGenerate3D}
             >
-              Use This Design
+              Generate 3D Model
             </button>
+            {selectedDataUrl ? (
+              <a className="create__btn-ghost" href={selectedDataUrl} download="co-created.png">
+                Download Image
+              </a>
+            ) : (
+              <button type="button" className="create__btn-ghost" disabled>
+                Download Image
+              </button>
+            )}
             <button
               type="button"
               className="create__btn-ghost"
@@ -452,30 +466,6 @@ export default function CoCreatePanel({ onAccepted, onGeneratingChange, initialD
             </button>
           </div>
         </>
-      )}
-
-      {step === 'confirm' && selectedDataUrl && (
-        <div className="create__cocreate-confirm">
-          <div className="create__thumbs">
-            <div className="create__thumb create__thumb--large">
-              <img src={selectedDataUrl} alt="Selected design" />
-            </div>
-          </div>
-          <p>View this design in 3D?</p>
-          <div className="create__cocreate-actions">
-            <button type="button" className="create__submit" onClick={handleConfirmYes}>
-              Yes, generate 3D model
-            </button>
-            <a
-              className="create__btn-ghost"
-              href={selectedDataUrl}
-              download="co-created.png"
-              onClick={handleConfirmNo}
-            >
-              No, just download the image
-            </a>
-          </div>
-        </div>
       )}
     </section>
   )

@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient.js'
 import { runReconstruction } from '../reconstruction.js'
 import { compressImage, normalizeHeic } from '../imageCompression.js'
 import CoCreatePanel from '../components/CoCreatePanel.jsx'
+import AiGenerationLoading from '../components/AiGenerationLoading.jsx'
 import ConfirmDialog from '../components/ConfirmDialog.jsx'
 import ImageCropModal from '../components/ImageCropModal.jsx'
 import PathsMark from '../components/PathsMark.jsx'
@@ -45,15 +46,14 @@ export default function CreatePage() {
   // `photo` until the user confirms a crop, so cancelling leaves any existing photo intact.
   const [pendingCropFile, setPendingCropFile] = useState(null)
   // Set only when `photo` came from CoCreatePanel picking an existing library design as its
-  // starting point ({ id, title } of that design, from CoCreatePanel's onAccepted 3rd arg).
+  // starting point ({ id, title } of that design, from CoCreatePanel's onGenerate3D callback).
   // That design is never modified — this is purely a parent-lineage pointer, written once
   // onto the NEW craft below as `parent_design_id` so "based on X" persists without
   // touching X itself.
   const [parentDesign, setParentDesign] = useState(null)
   // True once the current `photo` came out of CoCreatePanel (Fooocus) rather than a direct
-  // file pick — independent of `mode`, which handleCoCreateAccepted below resets to
-  // 'upload' so the rest of the flow doesn't need to special-case co-created photos.
-  // Recorded onto the craft as `image_source` at submit time (see handleSubmit).
+  // file pick. Recovered AI designs also keep this flag when retried via Upload.
+  // Recorded onto the craft as `image_source` at submit time.
   const [isAiGenerated, setIsAiGenerated] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -75,7 +75,7 @@ export default function CreatePage() {
   // this new craft should be re-linked to once it's fully generated (reworkReturnTo says
   // which of 'manager' / 'orders' / 'designer-queue' to return to). Threaded through
   // /processing and MetadataPage's Store/Save step, which is what actually performs the
-  // re-link (see MetadataPage.jsx) — this page only carries the tag, it never touches the
+  // re-link (see MetadataPage.jsx) Savee only carries the tag, it never touches the
   // orders table itself.
   const [reworkOrderId, setReworkOrderId] = useState(null)
   const [reworkReturnTo, setReworkReturnTo] = useState(null)
@@ -159,7 +159,8 @@ export default function CreatePage() {
   // this client-side gate blocks the button before that trigger ever gets a chance to run.
   const unlimited = user?.unlimited_creations === true
   const remaining = usedToday === null ? null : Math.max(0, DAILY_LIMIT - usedToday)
-  const canSubmit = photo !== null && !submitting && (unlimited || (remaining !== null && remaining > 0))
+  const canGenerate3D = !submitting && (unlimited || (remaining !== null && remaining > 0))
+  const canSubmit = photo !== null && canGenerate3D
 
   // Original-photo upload (documenting a real object) is artisan-only; AI co-creation is
   // open to every role in the studio hierarchy. Mirrors guard_craft_image_source() in
@@ -204,39 +205,26 @@ export default function CreatePage() {
     setIsAiGenerated(false)
   }
 
-  // Hands the accepted co-created image to the exact same photo state a normal file pick
-  // would set — the rest of the flow (preview, submit, upload, reconstruction) is identical
-  // either way, so co-creation needs no special-casing past this point. `sourceDesign` is
-  // only set when the co-creation started from a library pick (see CoCreatePanel) — carried
-  // into the craft insert below as `parent_design_id`.
-  const handleCoCreateAccepted = async (file, previewUrl, sourceDesign) => {
-    // Fooocus returns an uncompressed PNG — same compression pass as a normal upload
-    // before it becomes the craft's stored photo; previewUrl (already a data URL from the
-    // review step) still matches visually, so it's kept as-is rather than regenerated.
-    const compressed = await compressImage(file)
-    setPhoto({ file: compressed, previewUrl })
-    setParentDesign(sourceDesign || null)
-    setIsAiGenerated(true)
-    setMode('upload')
-  }
-
-  const handleSubmit = async () => {
-    if (!canSubmit) return
+  // Both a selected upload and an accepted AI variation use the same reconstruction
+  // path. The variation comes directly from the review screen, including its lineage.
+  const submitReconstruction = async (sourceFile, sourceDesign, aiGenerated) => {
+    if (!sourceFile || !canGenerate3D) return
     setError('')
     setSubmitting(true)
     try {
+      const imageFile = mode === 'cocreate' ? await compressImage(sourceFile) : sourceFile
       // a. Create the craft record (no metadata, no photo yet) -> craft_id. parent_design_id
       // records where a co-created starting photo came from a library pick — the source
       // (parent) craft itself is never written to, only read (see
-      // CoCreatePanel/handleCoCreateAccepted). The photo itself isn't uploaded here — see
+      // CoCreatePanel/handleGenerate3D). The photo itself isn't uploaded here — see
       // reconstruction.js: it's only stored once InstantMesh (content moderation included)
       // has actually accepted it, so a flagged photo never reaches Storage or Library at all.
       const { data: craft, error: createError } = await supabase
         .from('crafts')
         .insert({
           owner_id: user.id,
-          image_source: isAiGenerated ? 'ai_generated' : 'original',
-          ...(parentDesign ? { parent_design_id: parentDesign.id } : {}),
+          image_source: aiGenerated ? 'ai_generated' : 'original',
+          ...(sourceDesign ? { parent_design_id: sourceDesign.id } : {}),
         })
         .select()
         .single()
@@ -255,8 +243,8 @@ export default function CreatePage() {
       // reconstruction fails for a non-moderation reason, ProcessingPage's "Try again" can
       // restore it here instead of losing it (see photoRecovery.js). Cleared on success, on
       // a moderation rejection, or once restored on retry.
-      await saveRecoveryPhoto(craftId, photo.file, parentDesign, isAiGenerated)
-      runReconstruction(job.id, craftId, user.id, photo.file)
+      await saveRecoveryPhoto(craftId, imageFile, sourceDesign, aiGenerated)
+      runReconstruction(job.id, craftId, user.id, imageFile)
 
       // c. Go to the processing screen — carries the rework tag forward (see
       // reworkOrderId's declaration above) so ProcessingPage can pass it on to
@@ -278,6 +266,7 @@ export default function CreatePage() {
             type="button"
             className="create__back"
             aria-label="Back"
+            disabled={submitting}
             onClick={() => guardLeaveCoCreate(() => navigate(-1))}
           >
             <svg
@@ -315,7 +304,13 @@ export default function CreatePage() {
         )}
 
         <div className="create__content">
-          {mode === null ? (
+          {submitting && mode !== 'cocreate' ? (
+            <AiGenerationLoading
+              title="Preparing your digital twin"
+              status="Creating your reconstruction request…"
+              sourceUrl={photo?.previewUrl}
+            />
+          ) : mode === null ? (
             <div className="create__intro">
               <div className="create__method-grid create__method-grid--intro">
                 {canUpload && (
@@ -355,6 +350,7 @@ export default function CreatePage() {
                 <button
                   type="button"
                   className="create__method-change"
+                  disabled={submitting}
                   onClick={() => guardLeaveCoCreate(() => setMode(null))}
                 >
                   <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
@@ -367,7 +363,9 @@ export default function CreatePage() {
               {mode === 'cocreate' ? (
                 <div className="create__studio-panel create__studio-panel--cocreate">
                   <CoCreatePanel
-                    onAccepted={handleCoCreateAccepted}
+                    onGenerate3D={(file, sourceDesign) => submitReconstruction(file, sourceDesign, true)}
+                    canGenerate3D={canGenerate3D}
+                    reconstructing={submitting}
                     onGeneratingChange={setCoCreateGenerating}
                     initialDesign={cocreateInitialDesign}
                   />
@@ -460,8 +458,8 @@ export default function CreatePage() {
                       )}
                     </section>
 
-                    <button type="button" className="create__submit" disabled={!canSubmit} onClick={handleSubmit}>
-                      {submitting ? 'Creating…' : 'Generate 3D Model'}
+                    <button type="button" className="create__submit" disabled={!canSubmit} onClick={() => submitReconstruction(photo?.file, parentDesign, isAiGenerated)}>
+                      Generate 3D Model
                     </button>
                   </div>
 

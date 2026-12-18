@@ -11,7 +11,7 @@ import './CraftPage.css'
 const CRAFT_TYPES = ['Pottery', 'Terracotta', 'Wood', 'Metal']
 
 // Create flow, step 3+4 of 4 (see AGENTS.md §3 Phase 2): the 3D model already exists
-// (Processing finished) — add metadata, then Store/Save persists it to the craft record.
+// (Processing finished) — add metadata, then Save persists it to the craft record.
 // Doubles as the edit-details screen (linked from CraftPage/LibraryPage for the creator):
 // the update-in-place logic is identical either way, only the heading text differs.
 export default function MetadataPage() {
@@ -23,7 +23,7 @@ export default function MetadataPage() {
   // Carried from CreatePage/ProcessingPage (see CreatePage.jsx's reworkOrderId comment) —
   // set only when this craft exists because a studio manager, designer, or customer
   // reworked an order's design via Co-Create, rather than a plain new/edited craft.
-  // Store/Save below is what actually performs the re-link, once this craft's metadata is
+  // Save below is what actually performs the re-link, once this craft's metadata is
   // complete.
   const reworkOrderId = location.state?.reworkOrderId || null
   const reworkReturnTo = location.state?.reworkReturnTo || null

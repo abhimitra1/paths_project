@@ -4,6 +4,7 @@ import { supabase } from '../supabaseClient.js'
 import { clearRecoveryPhoto } from '../photoRecovery.js'
 import PolicyLink from '../components/PolicyLink.jsx'
 import PathsMark from '../components/PathsMark.jsx'
+import AiGenerationLoading from '../components/AiGenerationLoading.jsx'
 import './Processing.css'
 
 // Progress bands written by reconstruction.js's simulated stage schedule — see the
@@ -155,21 +156,19 @@ export default function ProcessingPage() {
                 )}
               </div>
             ) : (
-              <div className="processing__spinner" aria-hidden="true" />
+              <AiGenerationLoading
+                title="Building your digital twin"
+                status={getStatusText()}
+                progress={status === 'processing' ? progress : undefined}
+                estimated={status === 'processing'}
+              />
             )}
 
-            <p className={`processing__status ${!done && isTerminal ? 'processing__status--error' : ''}`}>
-              {getStatusText()}
-              {isPolicyViolation && <PolicyLink />}
-            </p>
-
-            {!isTerminal && (
-              <>
-                <div className="processing__bar">
-                  <div className="processing__bar-fill" style={{ width: `${progress}%` }} />
-                </div>
-                <p className="processing__meta">{progress}% complete</p>
-              </>
+            {isTerminal && (
+              <p className={`processing__status ${!done ? 'processing__status--error' : ''}`}>
+                {getStatusText()}
+                {isPolicyViolation && <PolicyLink />}
+              </p>
             )}
 
             {(status === 'failed' || pollError) && (

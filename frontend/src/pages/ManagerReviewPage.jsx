@@ -133,7 +133,7 @@ export default function ManagerReviewPage() {
 
   // Hands this craft to /create as a co-creation source, same as CraftPage's own
   // "Co-Create with AI" button — but tagged with reworkOrderId/reworkReturnTo so
-  // MetadataPage's Store/Save step re-points this order at the fresh result and sends the
+  // MetadataPage's Save step re-points this order at the fresh result and sends the
   // studio manager back here instead of to a plain new craft page. See CreatePage.jsx,
   // ProcessingPage.jsx and MetadataPage.jsx for how that tag is carried through.
   const handleReworkHere = () => {

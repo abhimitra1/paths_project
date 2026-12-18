@@ -451,45 +451,6 @@
   gap: 12px;
 }
 
-.create__cocreate-generating {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  padding: 32px 16px;
-  color: var(--text-muted);
-  font-size: 14px;
-}
-
-.create__cocreate-spinner {
-  width: 36px;
-  height: 36px;
-  border: 4px solid var(--surface-container-high);
-  border-top-color: var(--terracotta-900);
-  border-radius: 50%;
-  animation: create-cocreate-spin 0.9s linear infinite;
-}
-
-@keyframes create-cocreate-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-.create__cocreate-confirm {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  text-align: center;
-}
-
-.create__cocreate-confirm p {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
 .create__thumb--large {
   width: 100%;
   height: 280px;
