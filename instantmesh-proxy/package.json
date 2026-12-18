@@ -2,12 +2,13 @@
   "name": "PATHS-instantmesh-proxy",
   "private": true,
   "version": "0.1.0",
-  "description": "Public-facing proxy for the GPU workstation's model APIs (InstantMesh reconstruction + Fooocus-API co-creation). Fixes InstantMesh's CORS bug, requires a valid Supabase login, rate-limits job submissions, content-moderates every submission (via ../moderation-service, local/no-cost), and serializes the two models on the shared GPU.",
+  "description": "Public-facing proxy for the GPU workstation's model APIs (InstantMesh reconstruction + Fooocus-API co-creation). Fixes InstantMesh's CORS bug, requires a valid Supabase login, rate-limits job submissions, content-moderates every submission (in-process CLIP + Detoxify, local/no-cost), and serializes the two models on the shared GPU.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
   },
   "dependencies": {
+    "@huggingface/transformers": "^3.8.1",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",
     "http-proxy-middleware": "^2.0.6",

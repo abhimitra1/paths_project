@@ -7,16 +7,15 @@
 #   1. PATHS Portproxy Sync    - re-points the WSL-IP-dependent netsh portproxy rules at
 #                                 whatever WSL's IP actually is this boot (see
 #                                 sync-wsl-portproxy.ps1 - that IP changes every reboot).
-#                                 Runs elevated (RunLevel Highest); the other three don't
+#                                 Runs elevated (RunLevel Highest); the other two don't
 #                                 need to.
-#   2. instantmesh-proxy Startup
-#   3. moderation-service Startup
-#   4. Fooocus-API Startup
+#   2. instantmesh-proxy Startup  (content moderation runs inside it - no separate task)
+#   3. Fooocus-API Startup
 #
 # Deliberately NOT included: the frontend (Vite dev server) - that's run on demand, not a
 # standing service.
 #
-# All four are boot-triggered and start in parallel (no explicit dependency ordering) -
+# All three are boot-triggered and start in parallel (no explicit dependency ordering) -
 # each tolerates its dependencies not being ready yet: instantmesh-proxy's own requests
 # just fail transiently (502, not a crash) until InstantMesh/the portproxy sync catch up,
 # and the portproxy-sync script itself retries until WSL's network is actually up. Same
@@ -42,8 +41,6 @@ $winUser = "Abhi"
 
 $node = "C:\Program Files\nodejs\node.exe"
 $proxyDir = "$repoRoot\instantmesh-proxy"
-$moderationDir = "$repoRoot\moderation-service"
-$moderationPython = "$moderationDir\venv\Scripts\python.exe"
 $fooocusApiDir = "$repoRoot\Fooocus-API"
 $fooocusPython = "$repoRoot\Fooocus\venv\Scripts\python.exe"
 $syncScript = "$repoRoot\scripts\sync-wsl-portproxy.ps1"
@@ -109,15 +106,13 @@ Register-PATHSTask `
     -WorkingDirectory $proxyDir `
     -RunLevel Limited
 
-# 3. moderation-service
-Register-PATHSTask `
-    -Name "moderation-service Startup" `
-    -Execute $moderationPython `
-    -Argument "-m uvicorn main:app --host 127.0.0.1 --port 8790" `
-    -WorkingDirectory $moderationDir `
-    -RunLevel Limited
+# Moderation now runs inside instantmesh-proxy - remove the old standalone task if present.
+if (Get-ScheduledTask -TaskName "moderation-service Startup" -ErrorAction SilentlyContinue) {
+    Unregister-ScheduledTask -TaskName "moderation-service Startup" -Confirm:$false
+    Write-Host "Removed old 'moderation-service Startup' task (moderation is now part of instantmesh-proxy)." -ForegroundColor Green
+}
 
-# 4. Fooocus-API (launched from Fooocus-API/ as its working directory, using Fooocus's own
+# 3. Fooocus-API (launched from Fooocus-API/ as its working directory, using Fooocus's own
 # venv - matches how it's actually been run manually all along, confirmed against the live
 # process's real command line + cwd, not guessed from AGENTS.md's doc alone, which turned
 # out to describe a different cwd than what's actually running)
@@ -129,10 +124,9 @@ Register-PATHSTask `
     -RunLevel Limited
 
 Write-Host ""
-Write-Host "Done. All four tasks will run at next boot. To start them now without rebooting:" -ForegroundColor Yellow
+Write-Host "Done. All three tasks will run at next boot. To start them now without rebooting:" -ForegroundColor Yellow
 Write-Host '  Start-ScheduledTask -TaskName "PATHS Portproxy Sync"'
 Write-Host '  Start-ScheduledTask -TaskName "instantmesh-proxy Startup"'
-Write-Host '  Start-ScheduledTask -TaskName "moderation-service Startup"'
 Write-Host '  Start-ScheduledTask -TaskName "Fooocus-API Startup"'
 Write-Host ""
 Write-Host "Note: Start-ScheduledTask will fail with 'already running' for any service you" -ForegroundColor Yellow

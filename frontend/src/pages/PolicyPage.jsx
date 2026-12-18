@@ -57,7 +57,7 @@ export default function PolicyPage() {
             <li>Accounts, metadata, and job records: Supabase (hosted Postgres + Auth).</li>
             <li>Photos and 3D models: Supabase Storage.</li>
             <li>3D reconstruction and AI redesign: run on a private GPU workstation, reachable only through an authenticated proxy — never exposed directly to the internet.</li>
-            <li>Content moderation: every photo and prompt submitted to either AI tool is sent to OpenAI's Moderation API for an automated safety check before it's processed (see Section 5). This is governed by OpenAI's own API terms.</li>
+            <li>Content moderation: every photo and prompt submitted to either AI tool is automatically checked for safety before it's processed (see Section 5). The check runs on the same private GPU workstation, using open-source models — your photos and prompts are not sent to any third-party moderation service.</li>
           </ul>
         </section>
 

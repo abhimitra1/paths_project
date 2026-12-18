@@ -270,6 +270,11 @@ Story · Keywords · Est. Build Time · Commercial Status.
   network membership, or `localhost:8787` if running on the GPU host itself).
 
 ### 5d. Content moderation (added 2026-08-08, moved local same day — see progress log)
+> **2026-12-18: merged into `instantmesh-proxy`** (§15 entry same date). The checks below now run
+> in-process in `instantmesh-proxy/moderation.js` (same CLIP + Detoxify models, same labels and
+> threshold, via Transformers.js/ONNX on CPU) — no separate `moderation-service` process, port
+> 8790, or `MODERATION_SERVICE_URL`. Where this section says "sent to `moderation-service/`",
+> read "checked by `moderation.js`".
 - Every submission to either model is screened **server-side, in `instantmesh-proxy/server.js`,
   before it's queued or forwarded** — enforcement can't live in the frontend since a user could
   just bypass client-side JS. `POST /api/generate`'s source photo, and `POST
@@ -379,14 +384,12 @@ PATHS/
     schema.sql            # profiles/crafts/jobs DDL + RLS policies + storage bucket (source of truth)
   instantmesh-proxy/      # runs on the GPU box: fronts InstantMesh + Fooocus-API, CORS fix +
     server.js             # Supabase-auth gate + rate limit + shared-GPU queue (§5c) +
-    .env.example          # content moderation via moderation-service (§5d)
-  moderation-service/     # runs on the GPU box: local CLIP + Detoxify moderation, no
-    main.py               # external API, no per-request cost (§5d)
-    requirements.txt
-    README.md
+    moderation.js         # in-process CLIP + Detoxify content moderation (§5d)
+    .env.example
+  (moderation-service/ removed 2026-12-18 - merged into instantmesh-proxy/moderation.js)
   scripts/                # GPU-box ops scripts (added 2026-08-08)
     register-startup-tasks.ps1  # run once, elevated: boot-starts instantmesh-proxy,
-                                 # moderation-service, Fooocus-API (InstantMesh already
+                                 # Fooocus-API (InstantMesh already
                                  # has its own task, see InstantMesh/setup_startup_task.ps1)
     sync-wsl-portproxy.ps1      # re-points netsh portproxy at WSL's current IP (changes
                                  # every reboot) - run automatically by the task above
@@ -2593,3 +2596,49 @@ project — everything before was build-checks + direct API calls).
   Skips anything already listening, so re-running is safe. Waits up to 3 min and prints UP/DOWN
   per port. Desktop shortcut `Start PATHS AI Services.lnk` points at it.
 - **Verified:** script parses clean; shortcut created. Not run from here (needs a UAC prompt).
+
+### 2026-12-18 — Step: AI services "Offline" while running — port exhaustion + frozen consoles
+- **Reported:** admin Jobs tab showed all three AI services Offline although they were running.
+- **Root causes (verified):** (1) ~45,800 TIME_WAIT sockets against Windows' default 16,384
+  outgoing ports (box up since 2026-11-04; top sources: ChatGPT desktop app ~9k, ZeroTier tray UI
+  polling :9993 ~7k, Delivery Optimization :7680 ~6k) — outgoing connects fail intermittently
+  ("Address already in use"), so the proxy's `/health` pings fail. (2) The launcher ran services in
+  visible consoles; moderation/Fooocus accepted connections but never replied (consistent with a
+  QuickEdit-paused console), then the windows were closed.
+- **Done:** `scripts/start-ai-services.ps1` now runs services hidden with logs in `logs/` (gitignored
+  via `*.log`), checks health over HTTP instead of "port is listening", widens the dynamic TCP port
+  range (`netsh ... start=10000 num=55535`, immediate) and sets `TcpTimedWaitDelay=30` (after
+  reboot). New `scripts/stop-ai-services.ps1` + "Stop PATHS AI Services" desktop/Start-menu shortcut.
+- **Verified:** both scripts parse; services restarted hidden and answer locally (moderation 200,
+  Fooocus 200, proxy 401 unauthenticated). Port-range change NOT applied yet — needs the elevated
+  Start shortcut (or a reboot) — until then checks still fail intermittently.
+
+### 2026-12-18 — Step: Merge moderation-service into instantmesh-proxy
+- **Command:** merge the proxy and moderation so one service receives the request and checks
+  the content. User chose Node.js (over rewriting the proxy in Python).
+- **Done:** new `instantmesh-proxy/moderation.js` — same CLIP (`Xenova/clip-vit-base-patch32`)
+  and Detoxify (`Xenova/toxic-bert`) models, same label set, same 0.5 threshold, via
+  `@huggingface/transformers` (v3, ONNX Runtime, CPU, fp32). `server.js`'s `screenSubmission()`
+  calls it directly instead of `fetch`ing `MODERATION_SERVICE_URL`; models load at startup;
+  `/health` reports `moderation` = models loaded. Still fails closed. Removed
+  `MODERATION_SERVICE_URL` from `.env`/`.env.example`. Launcher/stop/boot-task scripts no
+  longer start a separate moderation service (`register-startup-tasks.ps1` also unregisters
+  the old `moderation-service Startup` task). Admin status label → "Content moderation (in proxy)".
+- **Verified:** side-by-side against the running Python service on 16 images + 5 prompts.
+  Prompts: identical scores. Images: all 12 real public craft photos pass in both; 4 non-craft
+  photos (cats, tiger, football match, city street) rejected by Node — Python wrongly passed
+  the city street, so Node is slightly stricter there. Node craft scores run a bit lower than
+  Python's (0.85–0.999 vs 0.98–0.999; resize/preprocessing differs) but every craft photo's top
+  label is still craft. ~40–130 ms per image, ~10 ms per prompt. New proxy started on a test
+  port: models load from cache in <25 s, `/health` 401 without auth, CORS preflight 204.
+  `npm run build` passes. **Not verified:** an authenticated submission through the live proxy
+  (no sign-in session here). Model cache (~1 GB) lives in
+  `instantmesh-proxy/node_modules/@huggingface/transformers/.cache` — re-downloads (~100 s)
+  after a fresh `npm install`.
+- **Follow-up (same day, user-approved):** removed `moderation-service/` source from git
+  (`main.py`, `requirements.txt`, `README.md`); its `venv/` is left until the old process (still
+  serving the live, un-restarted proxy) is stopped. `PolicyPage.jsx` §3 corrected: it still said
+  moderation goes to OpenAI's API (stale since 2026-08-08) — now says it runs on the GPU
+  workstation with open-source models, nothing sent to a third party.
+- **Not done:** running proxy/moderation processes not restarted (started outside this session)
+  — user to use Stop then Start shortcuts.

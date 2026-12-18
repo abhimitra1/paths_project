@@ -21,9 +21,9 @@
 //      rather than a secret this proxy would have to hold and protect.
 //   3. Rate limiting — caps combined job submissions (both models draw from the same
 //      per-user hourly budget, since each one consumes real GPU time either way).
-//   4. Content moderation — every submission is checked BEFORE it's queued or forwarded, by
-//      a local model service (../moderation-service, CLIP + Detoxify — no external API, no
-//      per-request cost) covering both concerns at once: is the image actually a craft/art
+//   4. Content moderation — every submission is checked BEFORE it's queued or forwarded, in
+//      this same process (./moderation.js, CLIP + Detoxify via Transformers.js on CPU — no
+//      external API, no per-request cost) covering both concerns at once: is the image actually a craft/art
 //      object at all, and is the image/text explicit, violent, or otherwise inappropriate.
 //      Enforcement lives here (not the frontend) because it must not be something a user can
 //      bypass by editing client-side JS — see AGENTS.md's AI Usage Policy section for what's
@@ -40,11 +40,11 @@ const jwt = require('jsonwebtoken')
 const jwksClient = require('jwks-rsa')
 const multer = require('multer')
 const { createProxyMiddleware } = require('http-proxy-middleware')
+const moderation = require('./moderation')
 
 const PORT = process.env.PORT || 8787
 const INSTANTMESH_TARGET = process.env.INSTANTMESH_TARGET || 'http://127.0.0.1:43839'
 const FOOOCUS_TARGET = process.env.FOOOCUS_TARGET || 'http://127.0.0.1:8888'
-const MODERATION_SERVICE_URL = process.env.MODERATION_SERVICE_URL || 'http://127.0.0.1:8790'
 const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean)
 const SUPABASE_URL = process.env.SUPABASE_URL
 const RATE_LIMIT_PER_HOUR = Number(process.env.RATE_LIMIT_PER_HOUR) || 20
@@ -122,26 +122,16 @@ function rateLimitSubmission(req, res, next) {
 }
 
 // ── Content moderation ───────────────────────────────────────────────────────
-// Screens a submission's text and/or source image against ../moderation-service — a local
-// FastAPI service on this same box (CLIP zero-shot classification covers both "is this
-// actually a craft/art object" and "is it explicit/violent", in one pass; Detoxify covers
-// the prompt text). No external API, no per-request cost, no API key to manage — see
-// moderation-service/main.py for why and how. Fails CLOSED: if the call itself errors
-// (service down, network issue), the submission is rejected rather than let through
-// unchecked — a broken safety check must not silently become no safety check.
+// Screens a submission's text and/or source image in-process (./moderation.js — CLIP
+// zero-shot classification covers both "is this actually a craft/art object" and "is it
+// explicit/violent", in one pass; Detoxify covers the prompt text). No external API, no
+// per-request cost. Fails CLOSED: if the check itself errors (models failed to load, etc.),
+// callers reject the submission rather than let it through unchecked — a broken safety
+// check must not silently become no safety check.
 async function screenSubmission({ text, imageDataUrl }) {
   if (!text?.trim() && !imageDataUrl) return { rejected: false }
 
-  const res = await fetch(`${MODERATION_SERVICE_URL}/moderate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ text, image_data_url: imageDataUrl }),
-  })
-  if (!res.ok) {
-    const body = await res.text().catch(() => '')
-    throw new Error(`Moderation service returned ${res.status}: ${body.slice(0, 300)}`)
-  }
-  const data = await res.json()
+  const data = await moderation.moderate({ text, imageDataUrl })
   if (data.rejected) {
     console.warn('[moderation] rejected:', data.reason)
     return { rejected: true, message: rejectionMessage() }
@@ -221,8 +211,8 @@ function extractJobId(bodyText, statusCode) {
 
 // ── Health ───────────────────────────────────────────────────────────────────
 // GET /health: lets the admin console ping this proxy and see, at a glance, whether each
-// GPU-box-internal service is actually reachable — none of InstantMesh, Fooocus-API, or
-// moderation-service are exposed to the internet themselves (only this proxy is, via the
+// GPU-box-internal service is actually reachable (moderation = its in-process models are
+// loaded) — neither InstantMesh nor Fooocus-API is exposed to the internet themselves (only this proxy is, via the
 // Cloudflare Tunnel), so there's no way to check them directly from the browser. Sits
 // behind the same auth middleware as every other route here (no reason to give anonymous
 // internet traffic a free read on internal service topology). Any HTTP response at all
@@ -239,14 +229,14 @@ async function pingService(url) {
 }
 
 app.get('/health', async (req, res) => {
-  const [instantMesh, fooocus, moderation] = await Promise.all([
+  const [instantMesh, fooocus] = await Promise.all([
     pingService(`${INSTANTMESH_TARGET}/api/health`),
     pingService(FOOOCUS_TARGET),
-    pingService(`${MODERATION_SERVICE_URL}/health`),
   ])
+  const moderationReady = moderation.isReady()
   res.json({
-    online: instantMesh && fooocus && moderation,
-    services: { instantMesh, fooocus, moderation },
+    online: instantMesh && fooocus && moderationReady,
+    services: { instantMesh, fooocus, moderation: moderationReady },
     checkedAt: new Date().toISOString(),
   })
 })
@@ -422,10 +412,13 @@ app.use('/fooocus', createProxyMiddleware({
   onProxyReq: (proxyReq) => console.log('Forwarding to Fooocus-API:', proxyReq.path),
 }))
 
+// Load the moderation models now, not on the first request (first-ever run downloads them).
+moderation.loadModels().catch(() => {})
+
 app.listen(PORT, () => {
   console.log(`GPU proxy listening on :${PORT}`)
   console.log(`  InstantMesh -> ${INSTANTMESH_TARGET}`)
   console.log(`  Fooocus-API -> ${FOOOCUS_TARGET}`)
-  console.log(`  Content moderation: ${MODERATION_SERVICE_URL} (local, no external API)`)
+  console.log('  Content moderation: in-process (CLIP + Detoxify, CPU) - loading models...')
   console.log(`Allowed origins: ${ALLOWED_ORIGINS.join(', ')}`)
 })

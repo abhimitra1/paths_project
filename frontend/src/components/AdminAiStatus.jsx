@@ -5,8 +5,8 @@ import './AdminAiStatus.css'
 
 const SERVICE_LABELS = {
   instantMesh: 'InstantMesh (3D reconstruction)',
-  fooocus: 'Fooocus-API (co-create)',
-  moderation: 'Moderation service',
+  fooocus: 'Fooocus-API (co-create-images)',
+  moderation: 'Content moderation (in proxy)',
 }
 
 // Jobs tab's "AI requests" (image_gen/3d_gen rows) all depend on the GPU-box proxy and the

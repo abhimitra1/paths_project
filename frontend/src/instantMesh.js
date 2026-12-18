@@ -70,7 +70,7 @@ export async function downloadResult(jobId, fmt) {
 }
 
 // Admin-only: pings the proxy's /health route (see instantmesh-proxy/server.js) to check
-// whether it — and, in turn, InstantMesh/Fooocus/moderation-service behind it — are
+// whether it — and, in turn, InstantMesh/Fooocus behind it, plus its in-process moderation models — are
 // reachable. aiFetch turns a totally unreachable proxy (tunnel/box down) into a thrown
 // `err.offline` error, same as every other AI call site; the caller treats that the same
 // as "everything offline" rather than a distinct error state.
