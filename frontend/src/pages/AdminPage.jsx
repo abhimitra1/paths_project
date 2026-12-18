@@ -19,22 +19,21 @@ export default function AdminPage() {
   const activeConfig = ADMIN_TABLES.find((t) => t.key === active)
 
   return (
-    <div>
-      <h1 className="studio-page__title">Database</h1>
-      <p className="studio-page__subtitle">Full read/write access to every table — use with care.</p>
-
-      <div className="admin__tabs">
+    <div className="admin__layout">
+      <nav className="admin__sidebar" aria-labelledby="database-title">
+        <h1 id="database-title" className="admin__sidebar-title">Database</h1>
         {TABS.map((t) => (
           <button
             key={t.key}
             type="button"
             className={`admin__tab ${active === t.key ? 'admin__tab--active' : ''}`}
+            aria-current={active === t.key ? 'true' : undefined}
             onClick={() => setActive(t.key)}
           >
             {t.label}
           </button>
         ))}
-      </div>
+      </nav>
 
       <div className="admin__content">
         {active === 'jobs' && <AdminAiStatus />}

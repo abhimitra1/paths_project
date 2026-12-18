@@ -48,43 +48,58 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null)
   const [profile, setProfile] = useState(null)
   const [loading, setLoading] = useState(true)
-  // True whenever a profile fetch is in flight — separate from `loading` (initial session
-  // check only) because onAuthStateChange fires again later (token refresh, sign-in) without
-  // going through that initial flow. While this is true, `user` below may be the {id, email}
-  // fallback rather than the real profile.
+  // Only block routes while establishing the current user's profile. Later auth
+  // events revalidate it in the background so open pages keep their local state.
   const [profileLoading, setProfileLoading] = useState(true)
 
   useEffect(() => {
     let cancelled = false
+    let request = 0
+    let profileUserId = null
+    let pendingTimer
 
-    withTimeout(supabase.auth.getSession(), { data: { session: null } }).then(async ({ data }) => {
+    function handleSession(newSession) {
       if (cancelled) return
-      setSession(data.session)
-      if (data.session) {
-        setProfile(await fetchProfile(data.session.user.id))
-      }
-      if (cancelled) return
-      setLoading(false)
-      setProfileLoading(false)
-    })
-
-    const { data: sub } = supabase.auth.onAuthStateChange(async (_event, newSession) => {
-      if (cancelled) return
+      const currentRequest = ++request
+      clearTimeout(pendingTimer)
       setSession(newSession)
+
       if (!newSession) {
+        profileUserId = null
         setProfile(null)
         setProfileLoading(false)
+        setLoading(false)
         return
       }
-      setProfileLoading(true)
-      const p = await fetchProfile(newSession.user.id)
-      if (cancelled) return
-      setProfile(p)
-      setProfileLoading(false)
+
+      const userId = newSession.user.id
+      if (profileUserId !== userId) {
+        setProfile(null)
+        setProfileLoading(true)
+      }
+
+      // Run outside the auth callback: Supabase may still hold its session lock.
+      pendingTimer = setTimeout(async () => {
+        const nextProfile = await fetchProfile(userId)
+        if (cancelled || currentRequest !== request) return
+        profileUserId = nextProfile ? userId : null
+        setProfile(nextProfile)
+        setProfileLoading(false)
+        setLoading(false)
+      }, 0)
+    }
+
+    const { data: sub } = supabase.auth.onAuthStateChange((_event, newSession) => {
+      handleSession(newSession)
+    })
+
+    withTimeout(supabase.auth.getSession(), { data: { session: null } }).then(({ data }) => {
+      if (request === 0) handleSession(data.session)
     })
 
     return () => {
       cancelled = true
+      clearTimeout(pendingTimer)
       sub.subscription.unsubscribe()
     }
   }, [])

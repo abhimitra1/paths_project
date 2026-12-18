@@ -1,41 +1,81 @@
-/* No longer its own full-page shell (min-height/back-header) — AdminPage now renders
-   inside StudioLayout's content pane at /studio/database, which already supplies the
-   page chrome and horizontal gutter. Just the tab row + content area stay here. */
-
-.admin__tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 4px;
-  margin-bottom: 8px;
-  scrollbar-width: none;
+.studio__content:has(> .admin__layout) {
+  max-width: none;
+  padding: 0;
 }
 
-.admin__tabs::-webkit-scrollbar {
-  display: none;
+.admin__layout {
+  display: grid;
+  grid-template-columns: 168px minmax(0, 1fr);
+  min-height: 100vh;
+  align-items: start;
+}
+
+.admin__sidebar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  height: 100dvh;
+  overflow-y: auto;
+  padding: 14px 8px;
+  border-right: 1px solid var(--outline-cream);
+  background: #fff;
+}
+
+.admin__sidebar-title {
+  padding: 8px 12px 12px;
+  color: var(--text-primary);
+  font-size: 22px;
+  font-weight: 700;
+  grid-column: 1 / -1;
 }
 
 .admin__tab {
-  flex: 0 0 auto;
-  padding: 8px 16px;
-  border: 1px solid var(--outline-cream);
-  border-radius: var(--radius-full);
-  background: #fff;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
   color: var(--text-muted);
   font-size: 13px;
   font-weight: 600;
+  text-align: left;
   cursor: pointer;
-  white-space: nowrap;
 }
 
-.admin__tab--active {
+.admin__tab:hover {
+  background: var(--surface-container-low);
+}
+
+.admin__tab--active,
+.admin__tab--active:hover {
   background: var(--terracotta-900);
-  border-color: var(--terracotta-900);
   color: #fff;
 }
 
 .admin__content {
-  /* Table grids can run wider than the shell's centered content column — let this pane
-     scroll horizontally on its own rather than constraining it to studio__content's cap. */
-  max-width: none;
+  min-width: 0;
+  padding: 28px clamp(20px, 4vw, 40px) 60px;
+}
+
+@media (max-width: 600px) {
+  .admin__layout {
+    grid-template-columns: minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .admin__sidebar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    height: auto;
+    z-index: 10;
+    border-right: 0;
+    border-bottom: 1px solid var(--outline-cream);
+  }
+
+  .admin__content {
+    padding: 20px var(--space-margin-horizontal) 48px;
+  }
 }

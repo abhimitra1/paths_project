@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase, STORAGE_BUCKET } from '../supabaseClient.js'
 import ConfirmDialog from './ConfirmDialog.jsx'
 import './AdminTable.css'
 import './AdminMedia.css'
 
 const PAGE_SIZE = 30
-// Safety cap on the recursive walk below — this app's bucket is small (a few dozen
-// crafts), but caps the request count if it ever isn't.
+// Safety cap on the number of files held in the browser.
 const MAX_FILES = 3000
 
 const FILETYPE_FILTERS = [
@@ -38,25 +37,27 @@ function ownerFromPath(path) {
   return path.split('/')[0] || null
 }
 
-// Recursively walks the bucket via the Storage list() API (folder by folder — Storage
-// has no single "list everything" call) rather than querying storage.objects directly:
-// that table lives in the `storage` schema, which isn't in this Supabase project's
-// exposed-schema list by default, so a plain `supabase.schema('storage').from('objects')`
-// 400s with "Invalid schema: storage" regardless of RLS. list() is the supported path and
-// needs no such project setting. Folders come back from list() as entries with id: null.
-async function listAllFiles(prefix, out) {
-  if (out.length >= MAX_FILES) return
-  const { data, error } = await supabase.storage.from(STORAGE_BUCKET).list(prefix, { limit: 1000 })
-  if (error) throw new Error(error.message)
-  for (const entry of data || []) {
-    if (out.length >= MAX_FILES) return
-    const path = prefix ? `${prefix}/${entry.name}` : entry.name
-    if (entry.id === null) {
-      await listAllFiles(path, out)
-    } else {
-      out.push({ ...entry, path })
+// Flat listing avoids a separate network request for every owner and craft folder.
+async function listAllFiles(signal) {
+  const out = []
+  let cursor
+  do {
+    const { data, error } = await supabase.storage.from(STORAGE_BUCKET).listV2({
+      limit: Math.min(1000, MAX_FILES - out.length),
+      with_delimiter: false,
+      sortBy: { column: 'created_at', order: 'desc' },
+      cursor,
+    }, { signal })
+    if (error) throw new Error(error.message)
+
+    for (const entry of data.objects) {
+      const path = entry.key || entry.name
+      out.push({ ...entry, path, name: path.split('/').pop() })
     }
-  }
+
+    cursor = data.hasNext ? data.nextCursor : undefined
+  } while (cursor && out.length < MAX_FILES)
+  return out
 }
 
 // Admin's "Media" tab: browses every file in the Storage bucket across every user's
@@ -72,24 +73,37 @@ export default function AdminMedia() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
+  const loadController = useRef(null)
+
   const load = useCallback(async () => {
+    loadController.current?.abort()
+    const controller = new AbortController()
+    loadController.current = controller
+    const timeout = setTimeout(() => controller.abort(), 20000)
     setLoading(true)
     setError('')
     try {
-      const out = []
-      await listAllFiles('', out)
-      out.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
-      setAllFiles(out)
+      const out = await listAllFiles(controller.signal)
+      if (loadController.current === controller) {
+        setAllFiles(out)
+        setPage(0)
+      }
     } catch (err) {
-      setError(err.message || 'Failed to load media')
-      setAllFiles([])
+      if (loadController.current === controller) {
+        setError(controller.signal.aborted ? 'Media loading timed out. Please try again.' : err.message || 'Failed to load media')
+      }
     } finally {
-      setLoading(false)
+      clearTimeout(timeout)
+      if (loadController.current === controller) setLoading(false)
     }
   }, [])
 
   useEffect(() => {
     load()
+    return () => {
+      loadController.current?.abort()
+      loadController.current = null
+    }
   }, [load])
 
   useEffect(() => {
@@ -145,14 +159,19 @@ export default function AdminMedia() {
             </button>
           ))}
         </div>
-        <span className="admin-table__count">{total} file{total === 1 ? '' : 's'}</span>
+        <span className="admin-table__count">{loading ? 'Loading files…' : `${total} file${total === 1 ? '' : 's'}`}</span>
       </div>
 
-      {error && <div className="admin-table__error">{error}</div>}
+      {error && (
+        <div className="admin-table__error" role="alert">
+          {error}{' '}
+          <button type="button" className="admin-table__btn" onClick={load} disabled={loading}>Retry</button>
+        </div>
+      )}
 
       {loading ? (
         <div className="admin-table__empty">Loading…</div>
-      ) : pageRows.length === 0 ? (
+      ) : error && !allFiles ? null : pageRows.length === 0 ? (
         <div className="admin-table__empty">No files.</div>
       ) : (
         <div className="admin-media__grid">
