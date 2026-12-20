@@ -160,11 +160,11 @@ Story · Keywords · Est. Build Time · Commercial Status.
   caveat as before applies.
 
 ### 5a. Reconstruction pipeline (real InstantMesh, wired 2026-08-06)
-- `frontend/src/instantMesh.js` — thin client for the InstantMesh REST API (separate FastAPI app
+- `paths-app/src/instantMesh.js` — thin client for the InstantMesh REST API (separate FastAPI app
   on the GPU workstation). Routed through `instantmesh-proxy/` via `VITE_GPU_PROXY_URL` (§5c) —
   not called directly. `submitJob(file, opts)` → `POST /api/generate` → `job_id`;
   `getJobStatus(jobId)` → `GET /api/jobs/{id}`; `downloadResult(jobId, fmt)` → blob.
-- `frontend/src/reconstruction.js` (`runReconstruction(jobId, craftId, ownerId, imageFile)`) —
+- `paths-app/src/reconstruction.js` (`runReconstruction(jobId, craftId, ownerId, imageFile)`) —
   invoked fire-and-forget from `CreatePage.jsx` right after the craft/photos/job rows are created.
   Submits the craft's **first photo only** to InstantMesh (it's single-image reconstruction, not
   multi-view), polls every 3s, mirrors InstantMesh's status into our own `jobs` row so
@@ -185,7 +185,7 @@ Story · Keywords · Est. Build Time · Commercial Status.
 ### 5b. Co-creation (Fooocus-API, wired 2026-08-08)
 - Optional step before 3D generation: redesign an existing item photo with AI, then decide
   whether to carry the result into the 3D wizard. `CreatePage.jsx` has two tabs — "Upload Photo"
-  (unchanged, §5a flow) and "Co-Create with AI" (`frontend/src/components/CoCreatePanel.jsx`).
+  (unchanged, §5a flow) and "Co-Create with AI" (`paths-app/src/components/CoCreatePanel.jsx`).
   Co-create step machine: pick a source photo + prompt → submit → poll → review the generated
   image (Use This Design / Try Again) → if used, confirm "View this in 3D?" → Yes hands the
   result to `CreatePage`'s existing `photo` state as a plain `File` (identical shape to a normal
@@ -210,7 +210,7 @@ Story · Keywords · Est. Build Time · Commercial Status.
   set null` — a parent being deleted doesn't take its derivative down with it; owner-only RLS
   already covers this column since it's just another column on the same row, no new policy
   needed.
-- `frontend/src/fooocus.js` — client for Fooocus-API's `/v2/generation/image-prompt` (async
+- `paths-app/src/fooocus.js` — client for Fooocus-API's `/v2/generation/image-prompt` (async
   submit, `cn_type: "ImagePrompt"` for loose style/subject guidance from the source photo) and
   `/v1/generation/query-job` (poll). Uses `require_base64: true` on submit so the result comes
   back as bytes directly, not a Fooocus-API-hosted file URL — avoids needing that URL to also be
@@ -249,7 +249,7 @@ Story · Keywords · Est. Build Time · Commercial Status.
   InstantMesh and Fooocus-API — and is the only thing made public (via a Cloudflare Tunnel).
   Both model servers stay private, bound to the GPU box, reachable only over ZeroTier, with no
   auth or (in InstantMesh's case) working CORS of their own.
-- `frontend/src/instantMesh.js` calls `${VITE_GPU_PROXY_URL}/api/...`; `frontend/src/fooocus.js`
+- `paths-app/src/instantMesh.js` calls `${VITE_GPU_PROXY_URL}/api/...`; `paths-app/src/fooocus.js`
   calls `${VITE_GPU_PROXY_URL}/fooocus/...`. Same var, both dev and prod — the proxy sets CORS
   headers itself, so no Vite dev-proxy workaround is needed (removed from `vite.config.js`) and
   no dev/prod branching is needed in either client (both always send the caller's Supabase
@@ -323,16 +323,16 @@ Story · Keywords · Est. Build Time · Commercial Status.
 
 ### 5e. Terms acceptance gate (added 2026-08-08)
 - `profiles.terms_accepted_at` (nullable timestamptz) — null means not accepted.
-  `frontend/src/components/ProfileGate.jsx` (already wrapping every route to catch Google OAuth
+  `paths-app/src/components/ProfileGate.jsx` (already wrapping every route to catch Google OAuth
   first-timers, see §5's original note) now also redirects any authenticated user with a null
   value to `/accept-terms`, checked *before* the existing profile-completion redirect. Since the
   column defaults to null on every row including pre-existing ones, this retroactively requires
   acceptance from every already-signed-up user too, the same way a real ToS update would — not
   just new signups, even though the feature request was specifically about the post-signup case.
-- `frontend/src/pages/AcceptTermsPage.jsx` (mirrors `CompleteProfilePage.jsx`'s shape): a summary
+- `paths-app/src/pages/AcceptTermsPage.jsx` (mirrors `CompleteProfilePage.jsx`'s shape): a summary
   + link to `/policy` + a required checkbox; submitting sets `terms_accepted_at = now()` and
   calls the existing `refreshProfile()` from `AuthContext.jsx`.
-- `frontend/src/pages/PolicyPage.jsx` (+ `Policy.css`): combined Privacy Policy + AI Usage
+- `paths-app/src/pages/PolicyPage.jsx` (+ `Policy.css`): combined Privacy Policy + AI Usage
   Policy, public route (no `ProtectedRoute` — readable before signing up), linked from
   `SignUpPage`'s footer, `AcceptTermsPage`, and `AccountPage`. Content describes this app's
   actual data flow (Supabase storage/auth, GPU-box AI processing, OpenAI moderation per §5d) —
@@ -375,29 +375,13 @@ Story · Keywords · Est. Build Time · Commercial Status.
 
 ## 7. Repo layout (current)
 ```
-PATHS/
+PATHS/                    # (repo folder on disk: akaar/)
   PLAN.md                # build plan
   AGENTS.md              # this file
-  Fooocus/                # gitignored — real Fooocus install (GPU workstation, models live here)
-  Fooocus-API/             # gitignored — REST API wrapper around Fooocus, port 8888 (§5b)
-  supabase/
-    schema.sql            # profiles/crafts/jobs DDL + RLS policies + storage bucket (source of truth)
-  instantmesh-proxy/      # runs on the GPU box: fronts InstantMesh + Fooocus-API, CORS fix +
-    server.js             # Supabase-auth gate + rate limit + shared-GPU queue (§5c) +
-    moderation.js         # in-process CLIP + Detoxify content moderation (§5d)
-    .env.example
-  (moderation-service/ removed 2026-12-18 - merged into instantmesh-proxy/moderation.js)
-  scripts/                # GPU-box ops scripts (added 2026-08-08)
-    register-startup-tasks.ps1  # run once, elevated: boot-starts instantmesh-proxy,
-                                 # Fooocus-API (InstantMesh already
-                                 # has its own task, see InstantMesh/setup_startup_task.ps1)
-    sync-wsl-portproxy.ps1      # re-points netsh portproxy at WSL's current IP (changes
-                                 # every reboot) - run automatically by the task above
-  frontend/
+  paths-app/              # THE APP (was frontend/ until 2026-12-20) - React + Vite PWA, deployed
+                          # on Vercel (Vercel's Root Directory must be paths-app)
     package.json, vite.config.js, index.html
-    vercel.json           # SPA fallback rewrite (all paths -> index.html) — without this,
-                           # a direct/deep URL (e.g. /craft/70) 404s at Vercel's static file
-                           # server before React Router ever loads (added 2026-08-08)
+    vercel.json           # SPA fallback rewrite (all paths -> index.html)
     .env                  # VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY, VITE_GPU_PROXY_URL (gitignored)
     src/
       supabaseClient.js   # supabase-js client (anon key)
@@ -406,12 +390,28 @@ PATHS/
       fooocus.js            # Fooocus-API client (submit/poll image-prompt) (§5b)
       components/CoCreatePanel.jsx # co-creation step machine, used by CreatePage.jsx (§5b)
       context/AuthContext.jsx # Supabase Auth session + profile
-      pages/
-        CreatePage.jsx      # step 1+2: Upload Photo / Co-Create with AI tabs -> generate
-        ProcessingPage.jsx  # poll job -> /craft/:id/metadata on completion
-        MetadataPage.jsx    # step 3+4: add metadata -> Save -> /craft/:id
-        CraftPage.jsx       # view/download/publish
-        ...                 # other screens (App + Website), talk to Supabase directly
+      pages/                # one file per screen (App + Website), talk to Supabase directly
+  ai-models/              # gitignored - third-party model installs on the GPU box (multi-GB)
+    InstantMesh/          # image -> 3D, runs in WSL (.venv), :43839, start_instantmesh.sh
+    Fooocus/              # Fooocus install + web UI (:7865); its models/ and venv/ are shared
+    Fooocus-API/          # REST API wrapper around Fooocus, :8888 (§5b); config.txt points
+                          # its model paths at ai-models/Fooocus/models
+  ai-services/            # our own GPU-box services (tracked)
+    instantmesh-proxy/    # fronts InstantMesh + Fooocus-API: CORS, Supabase-auth gate, rate
+      server.js           # limit, shared-GPU queue (§5c), Cloudflare Tunnel target, :8787
+      moderation.js       # in-process CLIP + Detoxify content moderation (§5d)
+      .env.example
+  supabase/
+    schema.sql            # full DDL + RLS + storage bucket (source of truth)
+    migrations/           # numbered incremental changes (§5f)
+  scripts/                # GPU-box ops scripts
+    ai-services-panel.ps1       # desktop-shortcut target: status, Start/Stop, serving URLs
+    ai-services-common.ps1      # service list, health check, serving-details table (shared)
+    start-ai-services.ps1       # starts every AI service hidden (logs in logs/)
+    stop-ai-services.ps1        # stops proxy + Fooocus-API + Fooocus UI
+    register-startup-tasks.ps1  # run once, elevated: boot tasks for proxy + Fooocus-API
+    sync-wsl-portproxy.ps1      # re-points netsh portproxy at WSL's current IP (every reboot)
+  logs/                   # service logs (gitignored)
 ```
 
 ## 8. Data access contracts (summary)
@@ -442,10 +442,10 @@ frontend does not re-check ownership/visibility in application code.
 2. App frontend: nav shell + auth context + guest gate → auth screens → Create Twin
    (4 steps) → Processing (poll) → View/Download/Publish → My Library + Account.
 3. Website frontend: landing → search/explore → craft detail → public gallery → NFR states.
-4. `npm run dev` in `frontend/`; walk the full loop end to end; fix until green.
+4. `npm run dev` in `paths-app/`; walk the full loop end to end; fix until green.
 
 ## 11. How to verify a change
-Run `npm run dev` in `frontend/` (needs `frontend/.env` with `VITE_SUPABASE_URL` +
+Run `npm run dev` in `paths-app/` (needs `paths-app/.env` with `VITE_SUPABASE_URL` +
 `VITE_SUPABASE_ANON_KEY`). Sign up via UI. Create a craft (upload photos + metadata) → watch
 Processing → confirm model_url populated → open detail (3D renders) → publish → confirm it shows
 in Public Gallery. Any break: check the browser console/network tab (no server logs anymore) and
@@ -2642,3 +2642,73 @@ project — everything before was build-checks + direct API calls).
   workstation with open-source models, nothing sent to a third party.
 - **Not done:** running proxy/moderation processes not restarted (started outside this session)
   — user to use Stop then Start shortcuts.
+
+### 2026-12-19 — Step: Fooocus web UI + network access for both UIs in the launcher
+- **Command:** InstantMesh and Fooocus web UIs should run and be reachable over the network; the
+  launcher should list local / LAN / ZeroTier addresses and ports.
+- **Found:** InstantMesh's Gradio UI was already served at `/` on :43839 (`app.py` mounts it on
+  the same FastAPI app as the REST API). Fooocus's own UI (:7865) was never started. The
+  portproxy rule for 43839 used a hardcoded LAN IP (10.13.1.125) that no longer exists — box is
+  now 10.13.0.130 (Ethernet) / 10.13.7.99 (WiFi) — so InstantMesh was ZeroTier-only.
+- **Done:** `start-ai-services.ps1` also starts Fooocus UI (`launch.py --listen 0.0.0.0 --port
+  7865 --disable-in-browser --disable-analytics`, hidden, logs in `logs/`), adds an inbound
+  firewall rule "PATHS AI UIs" (TCP 43839/7865/8888, RemoteAddress LocalSubnet), and prints a
+  per-interface URL table (local / LAN / global-ZeroTier, plus the Cloudflare tunnel as API-only).
+  `sync-wsl-portproxy.ps1` now detects listen addresses each run and removes rules for addresses
+  that no longer exist. `stop-ai-services.ps1` also stops :7865.
+- **Caveats:** the UIs bypass the proxy's GPU queue, rate limit, sign-in and moderation (LAN /
+  ZeroTier only). Fooocus UI + Fooocus-API + InstantMesh all hold VRAM (10.5 of 16 GB used before
+  adding the UI) — OOM / slowdowns possible when used at once. Boot tasks don't start Fooocus UI.
+- **Verified:** all three scripts parse; address detection + stale-rule match dry-run against
+  live netsh output; InstantMesh UI (200) and Fooocus-API docs (200) over ZeroTier. Not run
+  elevated here — Fooocus UI start and firewall rule untested until the Start shortcut is used.
+
+### 2026-12-19 — Step: Ollama text generation (qwen3:4b) alongside the GPU services
+- **Command:** run a text-generation model with the existing models, without breaking them.
+- **Done:** Ollama 0.32.6 was already installed (desktop app in Startup, user env
+  `OLLAMA_HOST=0.0.0.0:11434`, models `gemma4:12b` 7 GB, `qwen3.6` 22 GB). Pulled `qwen3:4b`.
+  `start-ai-services.ps1` starts `ollama serve` hidden if nothing answers :11434, with
+  `OLLAMA_MAX_LOADED_MODELS=1`, `NUM_PARALLEL=1`, `CONTEXT_LENGTH=8192`, `KEEP_ALIVE=2m`; adds
+  11434 to the "PATHS AI UIs" firewall rule and the address table; removes the stale
+  10.231.121.101:11434 portproxy rule (Ollama binds all interfaces itself). Not wired into the
+  app — no feature uses it yet. Stop script leaves Ollama alone (desktop app restarts it).
+- **Found live:** the desktop app's server has no limits; a `qwen3.6` chat loaded at Ollama's
+  automatic 131k context and took 13.6 GB VRAM — enough to OOM InstantMesh/Fooocus jobs. The
+  launcher's limits don't apply when the desktop app's server is the one running.
+- **Verified:** `qwen3:4b` at 8k ctx = 3.6 GB, fully on GPU, ~230 tok/s; InstantMesh/Fooocus-API/
+  proxy healthy throughout; reachable at 10.231.121.101:11434. Launcher parses; not run elevated.
+  `think:false` was ignored (model still emitted reasoning) — use `/no_think` or an instruct tag
+  if this gets wired into a feature.
+
+### 2026-12-20 — Step: Desktop shortcut opens a control panel instead of a console
+- **Command:** add a UI to the desktop shortcut — Start, Stop, and serving details revealed with
+  a button, same content as the PowerShell output.
+- **Done:** new `scripts/ai-services-panel.ps1` (WinForms, self-elevates once at launch, hides
+  its console). Status table of the 5 services (UP/DOWN, re-checked every 15 s in a background
+  runspace so a hung service can't freeze the window); Start/Stop buttons run the existing
+  `start-ai-services.ps1`/`stop-ai-services.ps1` hidden with a new `-NoPause` switch and stream
+  their output into the window (Stop asks for confirmation first); "Show serving details" reveals
+  the local/LAN/ZeroTier URL table (clickable links); "Open logs folder". Service list, `Test-Up`
+  and the URL table moved to `scripts/ai-services-common.ps1` so the panel and the console script
+  print the same thing. Desktop + Start-menu "Start/Stop PATHS AI Services" shortcuts replaced by
+  one "PATHS AI Services" shortcut.
+- **Verified:** all 4 scripts parse; background status check returns all 5 UP; child-script
+  output streams via redirected stdout; panel rendered (non-elevated test copy) with status table,
+  serving details and output pane. **Not verified:** Start/Stop through the panel (need the UAC
+  prompt from the real shortcut).
+
+### 2026-12-20 — Step: Folder restructure — paths-app/, ai-models/, ai-services/
+- **Command:** the frontend is the main app - rename it; move the AI model folders to a new
+  folder. User picked: `frontend/` -> `paths-app/`; `InstantMesh/`, `Fooocus/`, `Fooocus-API/`
+  -> `ai-models/`; `instantmesh-proxy/` -> `ai-services/instantmesh-proxy/`; delete the unused
+  `moderation-service/` leftovers (venv + log, untracked since the 2026-12-18 merge).
+- **Path updates:** launcher/boot scripts (`start-ai-services.ps1`, `register-startup-tasks.ps1`),
+  `ai-models/InstantMesh/start_instantmesh.sh` + `setup_startup_task.ps1` (new WSL path; the
+  script now calls the real venv's python, `/home/abhi/projects/InstantMesh/.venv/bin/python`,
+  directly - found during the move that the `.venv/` inside the folder is a broken copy with
+  0-byte python files; `activate` had always been silently using the WSL-home venv), `ai-models/Fooocus-API/config.txt` + the tracked root `config.txt` (model paths),
+  `.gitignore` (`/ai-models/`), `frontend/` -> `paths-app/` in code/SQL comments and §1-14 here
+  (log entries above keep the old name as history).
+- **Needs the user:** Vercel project Settings -> Root Directory `frontend` -> `paths-app`, or the
+  next deploy fails. Boot tasks bake in old paths: re-run (elevated)
+  `ai-models/InstantMesh/setup_startup_task.ps1` and `scripts/register-startup-tasks.ps1`.

@@ -1,20 +1,20 @@
 {
     "path_checkpoints": [
-        "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\checkpoints"
+        "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\checkpoints"
     ],
     "path_loras": [
-        "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\loras"
+        "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\loras"
     ],
-    "path_embeddings": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\embeddings",
-    "path_vae_approx": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\vae_approx",
-    "path_vae": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\vae",
-    "path_upscale_models": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\upscale_models",
-    "path_inpaint": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\inpaint",
-    "path_controlnet": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\controlnet",
-    "path_clip_vision": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\clip_vision",
-    "path_fooocus_expansion": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\prompt_expansion\\fooocus_expansion",
-    "path_wildcards": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\wildcards",
-    "path_safety_checker": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\safety_checker",
-    "path_sam": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\models\\sam",
-    "path_outputs": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\Fooocus-API\\repositories\\Fooocus\\outputs"
+    "path_embeddings": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\embeddings",
+    "path_vae_approx": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\vae_approx",
+    "path_vae": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\vae",
+    "path_upscale_models": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\upscale_models",
+    "path_inpaint": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\inpaint",
+    "path_controlnet": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\controlnet",
+    "path_clip_vision": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\clip_vision",
+    "path_fooocus_expansion": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\prompt_expansion\\fooocus_expansion",
+    "path_wildcards": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\wildcards",
+    "path_safety_checker": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\safety_checker",
+    "path_sam": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\models\\sam",
+    "path_outputs": "C:\\Users\\abhim\\Documents\\Projects\\akaar\\ai-models\\Fooocus-API\\repositories\\Fooocus\\outputs"
 }

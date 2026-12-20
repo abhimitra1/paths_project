@@ -40,7 +40,7 @@ export const ADMIN_TABLES = [
         label: 'Role',
         type: 'select',
         // The studio role hierarchy (see supabase/migrations/010_role_hierarchy.sql and
-        // frontend/src/roles.js) — a super admin can set any of these directly here;
+        // paths-app/src/roles.js) — a super admin can set any of these directly here;
         // studio_admin/studio_manager normally do this instead via /studio/team, which is
         // scoped to only the roles their own can_assign_role() authority covers. Not
         // settable at creation (hideOnCreate) — a brand new user always starts 'customer'

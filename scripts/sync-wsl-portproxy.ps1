@@ -14,9 +14,14 @@
 # normal user, though it's harmless to run manually from an elevated prompt too.
 
 $port = 43839
-# ZeroTier + LAN addresses - see instantmesh-proxy/.env's ALLOWED_ORIGINS/INSTANTMESH_TARGET
-# comments for why these two specifically.
-$listenAddresses = @('10.231.121.101', '10.13.1.125')
+# Every real IPv4 on this box (LAN Ethernet/WiFi + ZeroTier), detected fresh each run - the
+# LAN addresses come from DHCP and change, so they can't be hardcoded. Skips loopback,
+# link-local and WSL's own vEthernet adapters. 127.0.0.1 is left alone on purpose: WSL's
+# own localhost forwarding already binds 127.0.0.1:43839, and a portproxy rule there would clash.
+$listenAddresses = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
+    Where-Object { $_.IPAddress -notlike '127.*' -and $_.IPAddress -notlike '169.254.*' -and
+                   $_.InterfaceAlias -notlike 'vEthernet*' } |
+    Select-Object -ExpandProperty IPAddress)
 $maxAttempts = 30
 $delaySeconds = 10
 
@@ -42,6 +47,15 @@ if (-not $wslIp) {
 }
 
 Write-Host "WSL IP: $wslIp - updating portproxy rules for port $port..." -ForegroundColor Cyan
+# Drop rules for this port whose listen address no longer exists (e.g. an old DHCP lease).
+$existing = netsh interface portproxy show v4tov4 | Select-String "^\s*(\d+\.\d+\.\d+\.\d+)\s+$port\s" |
+    ForEach-Object { $_.Matches[0].Groups[1].Value }
+foreach ($addr in $existing) {
+    if ($addr -notin $listenAddresses) {
+        netsh interface portproxy delete v4tov4 listenaddress=$addr listenport=$port | Out-Null
+        Write-Host "  removed stale $addr`:$port"
+    }
+}
 foreach ($addr in $listenAddresses) {
     netsh interface portproxy delete v4tov4 listenaddress=$addr listenport=$port | Out-Null
     netsh interface portproxy add v4tov4 listenaddress=$addr listenport=$port connectaddress=$wslIp connectport=$port | Out-Null

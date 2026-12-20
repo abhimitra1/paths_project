@@ -26,7 +26,7 @@ create table if not exists public.profiles (
   -- Exempts this user from check_daily_job_limit()'s 5/day cap (testers, staff).
   -- Not exposed anywhere in app UI — set manually via SQL editor.
   unlimited_creations boolean not null default false,
-  -- NULL = not yet accepted. Set once by frontend/src/pages/AcceptTermsPage.jsx; every other
+  -- NULL = not yet accepted. Set once by paths-app/src/pages/AcceptTermsPage.jsx; every other
   -- route is gated behind this via ProfileGate.jsx until it's set. NULL on every existing
   -- row after this migration runs, by design — retroactively requires acceptance from
   -- everyone, same as a real ToS update would.
@@ -139,7 +139,7 @@ create table if not exists public.crafts (
   id bigint generated always as identity primary key,
   owner_id uuid not null references public.profiles (id) on delete cascade,
   -- Nullable: Create flow now sets this at the metadata step, after generation,
-  -- not at craft-row creation time (see frontend/src/pages/MetadataPage.jsx).
+  -- not at craft-row creation time (see paths-app/src/pages/MetadataPage.jsx).
   title text,
   craft_type text,
   material text,
@@ -162,7 +162,7 @@ create table if not exists public.crafts (
   version_history jsonb not null default '[]'::jsonb,
   related_designs jsonb not null default '[]'::jsonb,
   -- Set when this craft's photo is an AI co-creation started from an existing design (picked
-  -- via CoCreatePanel's library search, frontend/src/pages/CreatePage.jsx). NULL for a plain
+  -- via CoCreatePanel's library search, paths-app/src/pages/CreatePage.jsx). NULL for a plain
   -- upload. `on delete set null`, not cascade: deleting the parent design must not take its
   -- derivatives down with it — see AGENTS.md §5b.
   parent_design_id bigint references public.crafts (id) on delete set null,
@@ -251,7 +251,7 @@ create policy jobs_update on public.jobs
   );
 
 -- Daily creation credit: 5 reconstruction jobs per user per UTC calendar day. Enforced
--- here (not just in frontend/instantmesh-proxy) so it holds regardless of entry point —
+-- here (not just in paths-app/instantmesh-proxy) so it holds regardless of entry point —
 -- each job consumes real GPU time on submission, whether or not it later succeeds.
 create or replace function public.check_daily_job_limit()
 returns trigger
@@ -353,7 +353,7 @@ create policy likes_select on public.likes
   );
 
 -- ── super-admin flag + full-table admin access ──────────────────────────────
--- Backs frontend/src/pages/AdminPage.jsx (full CRUD across every table + a Storage media
+-- Backs paths-app/src/pages/AdminPage.jsx (full CRUD across every table + a Storage media
 -- browser). See migrations/006_super_admin.sql for the standalone version of this block.
 alter table public.profiles
   add column if not exists is_super_admin boolean not null default false;
@@ -401,7 +401,7 @@ create policy storage_admin_all on storage.objects
   for all using (public.is_super_admin(auth.uid())) with check (public.is_super_admin(auth.uid()));
 
 -- ── craft image provenance (original photo vs AI-generated) ────────────────
--- Set at creation time by frontend/src/pages/CreatePage.jsx: 'original' for a direct
+-- Set at creation time by paths-app/src/pages/CreatePage.jsx: 'original' for a direct
 -- photo upload, 'ai_generated' whenever the photo came out of CoCreatePanel (Fooocus),
 -- with or without a parent_design_id. Drives the AI badge on craft cards.
 alter table public.crafts
@@ -462,7 +462,7 @@ create trigger crafts_guard_image_source
 -- generation (CoCreatePanel) happens client-side before any jobs row exists and isn't
 -- tracked here. Defaulting existing/new rows to '3d_gen' reflects that; 'image_gen'
 -- is reserved for if/when that step also gets a tracked row. Admin-visible only for now
--- (frontend/src/data/adminTables.js) — nothing currently sets 'image_gen'.
+-- (paths-app/src/data/adminTables.js) — nothing currently sets 'image_gen'.
 alter table public.jobs
   add column if not exists job_type text not null default '3d_gen'
     check (job_type in ('image_gen', '3d_gen'));
@@ -684,7 +684,7 @@ create table if not exists public.commission_reviews (
   decision text not null check (decision in ('changes_requested', 'approved', 'rejected')),
   remarks text,
   -- { [criterion_key]: { status: 'ok'|'not_feasible'|'n/a', note: text } } — see
-  -- frontend/src/data/feasibilityChecklist.js.
+  -- paths-app/src/data/feasibilityChecklist.js.
   constraint_flags jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now()
 );

@@ -1,5 +1,5 @@
 // Creates a real login-capable user on a super admin's behalf — the one thing the admin
-// panel (frontend/src/pages/AdminPage.jsx) can't do with the anon key alone, since
+// panel (paths-app/src/pages/AdminPage.jsx) can't do with the anon key alone, since
 // `profiles.id` is a foreign key into `auth.users`, and auth.users is only writable
 // through Supabase's Admin API, which requires the service-role key. That key must never
 // reach the browser, so this function is the only place it's allowed to exist — it holds

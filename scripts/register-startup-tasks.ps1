@@ -32,7 +32,7 @@ if (-not $PSScriptRoot) {
     return
 }
 $repoRoot = Split-Path -Parent $PSScriptRoot
-if (-not (Test-Path "$repoRoot\instantmesh-proxy\server.js")) {
+if (-not (Test-Path "$repoRoot\ai-services\instantmesh-proxy\server.js")) {
     Write-Host "Repo root '$repoRoot' doesn't contain instantmesh-proxy\server.js - aborting." -ForegroundColor Red
     return
 }
@@ -40,9 +40,9 @@ Write-Host "Repo root: $repoRoot" -ForegroundColor Cyan
 $winUser = "Abhi"
 
 $node = "C:\Program Files\nodejs\node.exe"
-$proxyDir = "$repoRoot\instantmesh-proxy"
-$fooocusApiDir = "$repoRoot\Fooocus-API"
-$fooocusPython = "$repoRoot\Fooocus\venv\Scripts\python.exe"
+$proxyDir = "$repoRoot\ai-services\instantmesh-proxy"
+$fooocusApiDir = "$repoRoot\ai-models\Fooocus-API"
+$fooocusPython = "$repoRoot\ai-models\Fooocus\venv\Scripts\python.exe"
 $syncScript = "$repoRoot\scripts\sync-wsl-portproxy.ps1"
 
 # Parameter name verified against this system's actual ScheduledTasks module

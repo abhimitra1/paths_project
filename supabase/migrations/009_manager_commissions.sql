@@ -6,7 +6,7 @@
 -- request to have an already-reconstructed design physically made) with a manager-gated
 -- feasibility review step; an append-only `commission_reviews` audit trail of each review
 -- round; and a minimal `notifications` table so a customer learns when a manager has
--- acted on their request. See AGENTS.md and frontend/public/whitepaper.html for the wider
+-- acted on their request. See AGENTS.md and paths-app/public/whitepaper.html for the wider
 -- six-stage journey this slots into (stage 2->3, the "craft-feasibility filter… between
 -- generation and twinning") — nothing here touches crafts.is_public (portfolio
 -- publishing); a commission is a separate concern layered on top of an already-stored
@@ -260,7 +260,7 @@ create table if not exists public.commission_reviews (
   decision text not null check (decision in ('changes_requested', 'approved', 'rejected')),
   remarks text,
   -- { [criterion_key]: { status: 'ok'|'not_feasible'|'n/a', note: text } } — see
-  -- frontend/src/data/feasibilityChecklist.js for the criterion list this keys against.
+  -- paths-app/src/data/feasibilityChecklist.js for the criterion list this keys against.
   -- Not itself constrained to that list by a check constraint: the list is expected to
   -- evolve, and a stale/renamed key here is just an inert extra property, not a data
   -- integrity problem.

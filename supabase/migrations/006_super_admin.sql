@@ -1,5 +1,5 @@
 -- Super-admin role + an admin-managed craft attribute (original vs AI-generated source
--- photo). Backs frontend/src/pages/AdminPage.jsx (full CRUD across every table + Storage
+-- photo). Backs paths-app/src/pages/AdminPage.jsx (full CRUD across every table + Storage
 -- media browser) and the "AI Generated" badge shown on craft cards.
 -- Depends on: schema.sql's profiles/crafts/jobs/likes/storage.objects already existing.
 
@@ -50,7 +50,7 @@ create policy storage_admin_all on storage.objects
   for all using (public.is_super_admin(auth.uid())) with check (public.is_super_admin(auth.uid()));
 
 -- ── craft image provenance (original photo vs AI-generated) ────────────────
--- Set at creation time by frontend/src/pages/CreatePage.jsx: 'original' for a direct
+-- Set at creation time by paths-app/src/pages/CreatePage.jsx: 'original' for a direct
 -- photo upload, 'ai_generated' whenever the photo came out of CoCreatePanel (Fooocus),
 -- with or without a parent_design_id. Drives the AI badge on craft cards.
 alter table public.crafts
@@ -62,7 +62,7 @@ alter table public.crafts
 -- generation (CoCreatePanel) happens client-side before any jobs row exists and isn't
 -- tracked here. Defaulting existing/new rows to '3d_gen' reflects that; 'image_gen'
 -- is reserved for if/when that step also gets a tracked row. Admin-visible only for now
--- (frontend/src/data/adminTables.js) — nothing currently sets 'image_gen'.
+-- (paths-app/src/data/adminTables.js) — nothing currently sets 'image_gen'.
 alter table public.jobs
   add column if not exists job_type text not null default '3d_gen'
     check (job_type in ('image_gen', '3d_gen'));

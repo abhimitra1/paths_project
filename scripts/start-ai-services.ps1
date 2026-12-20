@@ -1,25 +1,36 @@
-# One-click launcher for every AI backend service (desktop-shortcut target).
+# Starts every AI backend service. Run from the 'PATHS AI Services' panel (ai-services-panel.ps1,
+# the desktop-shortcut target) or directly.
 # Manual fallback for when the boot tasks from register-startup-tasks.ps1 don't fire.
 #
 # Starts, in order, only what isn't already answering:
 #   1. InstantMesh (inside WSL)            :43839
 #   2. WSL portproxy sync (needs admin - WSL's IP changes every reboot)
 #   3. Fooocus-API                          :8888
-#   4. instantmesh-proxy (Cloudflare Tunnel target, includes content moderation) :8787
+#   4. Fooocus web UI (Gradio)              :7865
+#   5. instantmesh-proxy (Cloudflare Tunnel target, includes content moderation) :8787
+#   6. Ollama (text generation, qwen3:4b)   :11434 - only if not already running (the Ollama
+#      desktop app also starts its own server at login)
+# Then prints the LAN / ZeroTier URLs for the two web UIs (InstantMesh UI is served by
+# InstantMesh itself on :43839).
 #
 # Services run HIDDEN, with output in <repo>\logs\<name>.out.log / .err.log. They used to get
 # visible console windows, which caused outages: clicking inside a console window pauses the
 # program (Windows "QuickEdit"), and closing the window kills the service. Use
 # stop-ai-services.ps1 to stop them. Re-running this is safe - healthy services are skipped.
+# -NoPause: don't wait for Enter at the end (used by ai-services-panel.ps1).
+
+param([switch]$NoPause)
 
 # Self-elevate: the portproxy sync and the TCP tuning below need admin.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
     [Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $isAdmin) {
-    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`""
+    $extra = if ($NoPause) { " -NoPause" } else { "" }
+    Start-Process powershell.exe -Verb RunAs -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`"$extra"
     return
 }
 
+. "$PSScriptRoot\ai-services-common.ps1"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $logDir = "$repoRoot\logs"
 New-Item -ItemType Directory -Force $logDir | Out-Null
@@ -34,12 +45,17 @@ $env:PYTHONUNBUFFERED = "1"   # so Python logs reach the log files immediately
 netsh int ipv4 set dynamicport tcp start=10000 num=55535 | Out-Null
 Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters -Name TcpTimedWaitDelay -Value 30 -Type DWord
 
-# "Up" = answers HTTP at all (any status, incl. 401/404). A listening socket alone isn't
-# enough - a paused or wedged process still accepts connections but never replies.
-function Test-Up($url) {
-    try { Invoke-WebRequest -UseBasicParsing -TimeoutSec 5 $url | Out-Null; return $true }
-    catch { return [bool]$_.Exception.Response }
-}
+# Ollama listens on all interfaces itself (user env OLLAMA_HOST=0.0.0.0:11434), so the old
+# ZeroTier portproxy rule for 11434 isn't needed - and if it grabs the port first at boot,
+# Ollama can't bind. Remove it.
+netsh interface portproxy delete v4tov4 listenaddress=10.231.121.101 listenport=11434 2>$null | Out-Null
+
+# Let other devices on the LAN / ZeroTier reach the web UIs + Fooocus-API. LocalSubnet = only
+# addresses on the same subnet as one of this box's adapters (campus LAN, ZeroTier network) -
+# never the open internet. The proxy (:8787) is not listed: it's reached via the Cloudflare Tunnel.
+Remove-NetFirewallRule -DisplayName "PATHS AI UIs" -ErrorAction SilentlyContinue
+New-NetFirewallRule -DisplayName "PATHS AI UIs" -Direction Inbound -Protocol TCP `
+    -LocalPort 43839,7865,8888,11434 -RemoteAddress LocalSubnet -Action Allow -Profile Any | Out-Null
 
 function Start-Hidden($name, $url, $workDir, $exe, $argList) {
     if (Test-Up $url) {
@@ -51,28 +67,40 @@ function Start-Hidden($name, $url, $workDir, $exe, $argList) {
     Write-Host "  [start] $name" -ForegroundColor Green
 }
 
-$services = [ordered]@{
-    "instantmesh"        = "http://127.0.0.1:43839/api/health"
-    "fooocus-api"        = "http://127.0.0.1:8888/"
-    "instantmesh-proxy"  = "http://127.0.0.1:8787/health"
-}
+$services = $AiServices
 
 Write-Host "Starting PATHS AI services..." -ForegroundColor Cyan
 
 # 1. InstantMesh (WSL)
 Start-Hidden "instantmesh" $services["instantmesh"] $repoRoot "wsl.exe" `
-    "-d Ubuntu -u abhi -- bash -lc /mnt/c/Users/abhim/Documents/Projects/akaar/InstantMesh/start_instantmesh.sh"
+    "-d Ubuntu -u abhi -- bash -lc /mnt/c/Users/abhim/Documents/Projects/akaar/ai-models/InstantMesh/start_instantmesh.sh"
 
 # 2. Portproxy sync (waits for WSL's IP, re-points the 43839 rules at it)
 Write-Host "  [sync]  WSL portproxy..." -ForegroundColor Cyan
 & "$PSScriptRoot\sync-wsl-portproxy.ps1"
 
-# 3-4. The rest
-Start-Hidden "fooocus-api" $services["fooocus-api"] "$repoRoot\Fooocus-API" `
-    "$repoRoot\Fooocus\venv\Scripts\python.exe" "main.py --skip-pip --host 0.0.0.0 --port 8888 --base-url http://10.231.121.101:8888"
+# 3-5. The rest
+Start-Hidden "fooocus-api" $services["fooocus-api"] "$repoRoot\ai-models\Fooocus-API" `
+    "$repoRoot\ai-models\Fooocus\venv\Scripts\python.exe" "main.py --skip-pip --host 0.0.0.0 --port 8888 --base-url http://10.231.121.101:8888"
 
-Start-Hidden "instantmesh-proxy" $services["instantmesh-proxy"] "$repoRoot\instantmesh-proxy" `
+# Fooocus's own web UI. Separate process from Fooocus-API: both load SDXL, so they compete
+# for VRAM with each other and InstantMesh (Fooocus offloads models from VRAM by default).
+Start-Hidden "fooocus-ui" $services["fooocus-ui"] "$repoRoot\ai-models\Fooocus" `
+    "$repoRoot\ai-models\Fooocus\venv\Scripts\python.exe" "launch.py --listen 0.0.0.0 --port 7865 --disable-in-browser --disable-analytics"
+
+Start-Hidden "instantmesh-proxy" $services["instantmesh-proxy"] "$repoRoot\ai-services\instantmesh-proxy" `
     "C:\Program Files\nodejs\node.exe" "server.js"
+
+# Ollama: limits so a text model can't take over the GPU InstantMesh/Fooocus share - one model
+# at a time, one request at a time, 8k context (Ollama's auto context on a 16 GB card is 128k,
+# which made qwen3.6 need 13.6 GB), unloaded 2 min after last use. These apply only to a
+# server started here; if the Ollama desktop app's server is already up it is skipped.
+$env:OLLAMA_MAX_LOADED_MODELS = "1"
+$env:OLLAMA_NUM_PARALLEL = "1"
+$env:OLLAMA_CONTEXT_LENGTH = "8192"
+$env:OLLAMA_KEEP_ALIVE = "2m"
+Start-Hidden "ollama" $services["ollama"] $repoRoot `
+    "$env:LOCALAPPDATA\Programs\Ollama\ollama.exe" "serve"
 
 # Models take a while to load - wait up to 4 min for everything to answer, then report.
 Write-Host ""
@@ -90,6 +118,9 @@ foreach ($name in $services.Keys) {
     else { Write-Host ("  DOWN  {0}  (see {1}\{0}.err.log)" -f $name, $logDir) -ForegroundColor Red }
 }
 Write-Host ""
+Get-ServingDetails | ForEach-Object { Write-Host $_ }
+
+Write-Host ""
 Write-Host "Services run in the background - you can close this window." -ForegroundColor Yellow
-Write-Host "Logs: $logDir   Stop them with the 'Stop PATHS AI Services' shortcut." -ForegroundColor Yellow
-Read-Host "Press Enter to close" | Out-Null
+Write-Host "Logs: $logDir   Stop them from the 'PATHS AI Services' panel." -ForegroundColor Yellow
+if (-not $NoPause) { Read-Host "Press Enter to close" | Out-Null }
